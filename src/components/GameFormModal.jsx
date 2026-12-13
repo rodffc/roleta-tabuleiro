@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { slug, imgSrc } from '../lib/helpers.js'
-import { buscarPorNome, dadosPorSlug, precoPorSlug } from '../lib/ludopedia.js'
+import { imgSrc } from '../lib/helpers.js'
+import { buscarPorNome, dadosPorSlug, precoPorSlug, ludopediaDisponivel } from '../lib/ludopedia.js'
+import Modal from './Modal.jsx'
+import Cover from './Cover.jsx'
 
 const vazio = {
   nome: '',
@@ -29,9 +31,11 @@ export default function GameFormModal({ game, onClose, onSave }) {
   const [buscando, setBuscando] = useState(false)
   const [statusBusca, setStatusBusca] = useState(null) // {ok, msg}
   const [candidatos, setCandidatos] = useState(null) // lista p/ seleção
+  const [erroForm, setErroForm] = useState(null)
 
   // 1º passo: busca e mostra a lista de candidatos
   async function buscarLudopedia() {
+    if (buscando) return
     const q = f.nome.trim()
     if (!q) {
       setStatusBusca({ ok: false, msg: 'Digite o nome do jogo primeiro.' })
@@ -47,10 +51,10 @@ export default function GameFormModal({ game, onClose, onSave }) {
         return
       }
       setCandidatos(lista)
-    } catch (e) {
+    } catch {
       setStatusBusca({
         ok: false,
-        msg: 'Erro ao buscar (verifique a conexão). No navegador o proxy só funciona em "npm run dev".',
+        msg: 'A Ludopedia não respondeu. Verifique a conexão e tente novamente.',
       })
     } finally {
       setBuscando(false)
@@ -84,9 +88,9 @@ export default function GameFormModal({ game, onClose, onSave }) {
       }))
       setStatusBusca({
         ok: true,
-        msg: `Preenchido com "${r.nome}" (nota ${r.nota_ludopedia ?? '—'}, rank ${r.rank_ludopedia ?? '—'}).`,
+        msg: `Dados de “${r.nome || c.nome}” preenchidos.`,
       })
-    } catch (e) {
+    } catch {
       setStatusBusca({ ok: false, msg: 'Erro ao carregar os dados do jogo.' })
     } finally {
       setBuscando(false)
@@ -95,14 +99,22 @@ export default function GameFormModal({ game, onClose, onSave }) {
 
   function submit(e) {
     e.preventDefault()
-    if (!f.nome.trim()) return
+    if (buscando) return
     const num = (v) => (v === '' || v == null ? null : Number(v))
-    const ageMatch = String(f.idade).match(/(\d+)/)
+    if (!f.nome.trim()) return setErroForm('Digite o nome do jogo.')
+    if (f.jogadores_max !== '' && num(f.jogadores_min) > num(f.jogadores_max)) {
+      return setErroForm('O máximo de jogadores precisa ser igual ou maior que o mínimo.')
+    }
+    if (f.tempo_max !== '' && num(f.tempo_min) > num(f.tempo_max)) {
+      return setErroForm('O tempo máximo precisa ser igual ou maior que o mínimo.')
+    }
+    if (f.imageUrl.trim() && !imgSrc(f.imageUrl.trim())) return setErroForm('Use uma URL de imagem válida.')
+    const ageMatch = f.idade.trim().match(/^(\d+)/)
     const salvo = {
-      id: game?.id || slug(f.nome) || `jogo-${Date.now()}`,
+      id: game?.id,
       nome: f.nome.trim(),
-      busca: game?.busca || [f.nome.toLowerCase()],
-      tipo: f.tipo,
+      busca: game?.busca || [],
+      tipo: f.tipo === 'Expansão' && /expans/i.test(game?.tipo) ? game.tipo : f.tipo,
       estilo: f.estilo.trim(),
       jogadores_min: num(f.jogadores_min),
       jogadores_max: num(f.jogadores_max),
@@ -110,7 +122,7 @@ export default function GameFormModal({ game, onClose, onSave }) {
       idade_min: ageMatch ? Number(ageMatch[1]) : null,
       tempo_min: num(f.tempo_min),
       tempo_max: num(f.tempo_max),
-      ano: f.ano.trim() || null,
+      ano: String(f.ano).trim() || null,
       editora: f.editora.trim() || null,
       nota_ludopedia: num(f.nota_ludopedia),
       rank_ludopedia: num(f.rank_ludopedia),
@@ -124,37 +136,33 @@ export default function GameFormModal({ game, onClose, onSave }) {
   }
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{editando ? 'Editar jogo' : 'Adicionar jogo'}</h3>
-          <button className="x" onClick={onClose}>×</button>
-        </div>
-        <>
-          <div className="modal-body">
+    <Modal wide title={editando ? 'Editar jogo' : 'Adicionar jogo'} onClose={onClose}>
+      <form className="modal-form" onSubmit={submit}>
+        <div className="modal-body">
+          <fieldset disabled={buscando} className="game-fields">
             <div className="form-row">
-              <label>Nome *</label>
-              <form
-                className="busca-row"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  buscarLudopedia()
-                }}
-              >
+              <label htmlFor="jogo-nome">Nome *</label>
+              <div className="busca-row">
                 <input
+                  id="jogo-nome"
                   value={f.nome}
-                  onChange={set('nome')}
-                  autoFocus
+                  onChange={(e) => { set('nome')(e); setStatusBusca(null); setCandidatos(null) }}
+                  onKeyDown={(e) => {
+                    if (ludopediaDisponivel && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      buscarLudopedia()
+                    }
+                  }}
                   required
                   placeholder="Ex: Wingspan"
-                  enterKeyHint="search"
+                  enterKeyHint={ludopediaDisponivel ? 'search' : 'next'}
                 />
-                <button className="btn btn-green btn-sm" type="submit" disabled={buscando}>
-                  {buscando ? '⏳…' : '🔎 Ludopedia'}
-                </button>
-              </form>
+                {ludopediaDisponivel && <button className="btn btn-green btn-sm" type="button" onClick={buscarLudopedia}>
+                  {buscando ? 'Consultando…' : 'Buscar na Ludopedia'}
+                </button>}
+              </div>
               {statusBusca && (
-                <small className={statusBusca.ok ? 'busca-ok' : 'busca-erro'}>
+                <small role="status" className={statusBusca.ok ? 'busca-ok' : 'busca-erro'}>
                   {statusBusca.msg}
                 </small>
               )}
@@ -162,15 +170,11 @@ export default function GameFormModal({ game, onClose, onSave }) {
                 <div className="cand-box">
                   <div className="cand-head">
                     Selecione o jogo:
-                    <button type="button" className="icon-btn" onClick={() => setCandidatos(null)}>✕</button>
+                    <button type="button" className="icon-btn" aria-label="Fechar resultados" onClick={() => setCandidatos(null)}>✕</button>
                   </div>
                   {candidatos.map((c) => (
                     <button type="button" className="cand-item" key={c.slug} onClick={() => escolher(c)}>
-                      {imgSrc(c.imageUrl) ? (
-                        <img src={imgSrc(c.imageUrl)} alt="" loading="lazy" />
-                      ) : (
-                        <span className="cand-ph">🎲</span>
-                      )}
+                      <Cover game={c} />
                       <span>{c.nome}</span>
                     </button>
                   ))}
@@ -178,65 +182,65 @@ export default function GameFormModal({ game, onClose, onSave }) {
               )}
             </div>
             <div className="form-row">
-              <label>Estilo / categorias (separe por “/”)</label>
-              <input value={f.estilo} onChange={set('estilo')} placeholder="Party / Cartas" />
+              <label htmlFor="jogo-estilo">Estilo / categorias (separe por “/”)</label>
+              <input id="jogo-estilo" value={f.estilo} onChange={set('estilo')} placeholder="Party / Cartas" />
             </div>
             <div className="form-two">
               <div className="form-row">
-                <label>Tipo</label>
-                <select value={f.tipo} onChange={set('tipo')}>
+                <label htmlFor="jogo-tipo">Tipo</label>
+                <select id="jogo-tipo" value={f.tipo} onChange={set('tipo')}>
                   <option>Base</option>
                   <option>Expansão</option>
                 </select>
               </div>
               <div className="form-row">
-                <label>Idade (ex: 8+)</label>
-                <input value={f.idade} onChange={set('idade')} placeholder="8+" />
+                <label htmlFor="jogo-idade">Idade (ex: 8+)</label>
+                <input id="jogo-idade" value={f.idade} onChange={set('idade')} placeholder="8+" />
               </div>
             </div>
             <div className="form-two">
               <div className="form-row">
-                <label>Jogadores mín.</label>
-                <input type="number" min="1" value={f.jogadores_min} onChange={set('jogadores_min')} />
+                <label htmlFor="jogo-jogadores_min">Jogadores mín.</label>
+                <input id="jogo-jogadores_min" type="number" min="1" value={f.jogadores_min} onChange={set('jogadores_min')} />
               </div>
               <div className="form-row">
-                <label>Jogadores máx.</label>
-                <input type="number" min="1" value={f.jogadores_max} onChange={set('jogadores_max')} />
-              </div>
-            </div>
-            <div className="form-two">
-              <div className="form-row">
-                <label>Tempo mín. (min)</label>
-                <input type="number" min="0" value={f.tempo_min} onChange={set('tempo_min')} />
-              </div>
-              <div className="form-row">
-                <label>Tempo máx. (min)</label>
-                <input type="number" min="0" value={f.tempo_max} onChange={set('tempo_max')} />
+                <label htmlFor="jogo-jogadores_max">Jogadores máx.</label>
+                <input id="jogo-jogadores_max" type="number" min="1" value={f.jogadores_max} onChange={set('jogadores_max')} />
               </div>
             </div>
             <div className="form-two">
               <div className="form-row">
-                <label>Ano</label>
-                <input value={f.ano} onChange={set('ano')} />
+                <label htmlFor="jogo-tempo_min">Tempo mín. (min)</label>
+                <input id="jogo-tempo_min" type="number" min="0" value={f.tempo_min} onChange={set('tempo_min')} />
               </div>
               <div className="form-row">
-                <label>Editora</label>
-                <input value={f.editora} onChange={set('editora')} />
+                <label htmlFor="jogo-tempo_max">Tempo máx. (min)</label>
+                <input id="jogo-tempo_max" type="number" min="0" value={f.tempo_max} onChange={set('tempo_max')} />
               </div>
             </div>
             <div className="form-two">
               <div className="form-row">
-                <label>Nota Ludopedia</label>
-                <input type="number" step="0.1" min="0" max="10" value={f.nota_ludopedia} onChange={set('nota_ludopedia')} />
+                <label htmlFor="jogo-ano">Ano</label>
+                <input id="jogo-ano" value={f.ano} onChange={set('ano')} />
               </div>
               <div className="form-row">
-                <label>Rank Ludopedia</label>
-                <input type="number" min="1" value={f.rank_ludopedia} onChange={set('rank_ludopedia')} />
+                <label htmlFor="jogo-editora">Editora</label>
+                <input id="jogo-editora" value={f.editora} onChange={set('editora')} />
+              </div>
+            </div>
+            <div className="form-two">
+              <div className="form-row">
+                <label htmlFor="jogo-nota_ludopedia">Nota Ludopedia</label>
+                <input id="jogo-nota_ludopedia" type="number" step="any" min="0" max="10" value={f.nota_ludopedia} onChange={set('nota_ludopedia')} />
+              </div>
+              <div className="form-row">
+                <label htmlFor="jogo-rank_ludopedia">Rank Ludopedia</label>
+                <input id="jogo-rank_ludopedia" type="number" min="1" value={f.rank_ludopedia} onChange={set('rank_ludopedia')} />
               </div>
             </div>
             <div className="form-row">
-              <label>Preço médio (R$)</label>
-              <input
+              <label htmlFor="jogo-preco">Preço médio (R$)</label>
+              <input id="jogo-preco"
                 type="number"
                 step="0.01"
                 min="0"
@@ -246,25 +250,26 @@ export default function GameFormModal({ game, onClose, onSave }) {
               />
             </div>
             <div className="form-row">
-              <label>URL da imagem (opcional)</label>
-              <input value={f.imageUrl} onChange={set('imageUrl')} placeholder="https://…" />
+              <label htmlFor="jogo-imageUrl">URL da imagem (opcional)</label>
+              <input id="jogo-imageUrl" value={f.imageUrl} onChange={set('imageUrl')} placeholder="https://…" />
             </div>
             <div className="form-row">
-              <label>Descrição</label>
-              <textarea value={f.descricao} onChange={set('descricao')} />
+              <label htmlFor="jogo-descricao">Descrição</label>
+              <textarea id="jogo-descricao" value={f.descricao} onChange={set('descricao')} />
             </div>
-          </div>
-          <div className="modal-foot">
-            <button type="button" className="btn btn-outline" onClick={onClose}>
-              Cancelar
-            </button>
-            <button type="button" className="btn btn-green" onClick={submit}>
-              {editando ? 'Salvar' : 'Adicionar'}
-            </button>
-          </div>
-        </>
-      </div>
-    </div>
+          </fieldset>
+        </div>
+        {erroForm && <p role="alert" className="busca-erro form-error">{erroForm}</p>}
+        <div className="modal-foot">
+          <button type="button" className="btn btn-outline" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn btn-green" disabled={buscando}>
+            {editando ? 'Salvar' : 'Adicionar'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -272,5 +277,6 @@ export default function GameFormModal({ game, onClose, onSave }) {
 function sanitiza(g) {
   const out = {}
   for (const k of Object.keys(vazio)) out[k] = g[k] == null ? '' : g[k]
+  out.tipo = /expans/i.test(g.tipo) ? 'Expansão' : 'Base'
   return out
 }

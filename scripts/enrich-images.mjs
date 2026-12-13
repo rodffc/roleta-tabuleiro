@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { ludopediaSlug } from '../src/lib/helpers.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '..')
@@ -32,6 +33,7 @@ async function fetchText(url) {
   const res = await fetch(url, {
     headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9' },
     redirect: 'follow',
+    signal: AbortSignal.timeout(10000),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.text()
@@ -64,8 +66,9 @@ async function dadosDaPagina(slug) {
 }
 
 async function baixarImagem(url, id) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA } })
+  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) })
   if (!res.ok) throw new Error(`img HTTP ${res.status}`)
+  if (!res.headers.get('content-type')?.startsWith('image/')) throw new Error('A capa recebida não é uma imagem.')
   const ext = (url.match(/\.(jpg|jpeg|png|webp)/i)?.[1] || 'jpg').toLowerCase()
   const buf = Buffer.from(await res.arrayBuffer())
   const file = `${id}.${ext}`
@@ -74,6 +77,11 @@ async function baixarImagem(url, id) {
 }
 
 async function resolver(game) {
+  const slug = ludopediaSlug(game.ludopediaUrl)
+  if (slug) {
+    const dados = await dadosDaPagina(slug)
+    return dados.img ? { slug, ...dados } : null
+  }
   const tentativas = [
     overrides[game.id],
     game.nome.replace(/\s*\(.*?\)\s*/g, '').trim(),
@@ -98,7 +106,7 @@ if (!existsSync(capasDir)) mkdirSync(capasDir, { recursive: true })
 const data = JSON.parse(readFileSync(dataPath, 'utf8'))
 let updated = 0
 for (const game of data.jogos) {
-  const temLocal = game.imageUrl && game.imageUrl.startsWith('capas/')
+  const temLocal = game.imageUrl?.startsWith('capas/') && existsSync(join(root, 'public', game.imageUrl))
   if (!force && temLocal) continue
   try {
     const info = await resolver(game)

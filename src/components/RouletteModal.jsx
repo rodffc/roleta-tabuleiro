@@ -1,100 +1,82 @@
-import { useEffect, useRef, useState } from 'react'
-import { corPlaceholder, inicial, imgSrc, formatJogadores, formatTempo } from '../lib/helpers.js'
+import { useEffect, useState } from 'react'
+import { corPlaceholder, formatJogadores, formatTempo } from '../lib/helpers.js'
+import Modal from './Modal.jsx'
+import Cover from './Cover.jsx'
 
-export default function RouletteModal({ pool, onClose, onPlay }) {
-  const [girando, setGirando] = useState(true)
-  const [atual, setAtual] = useState(pool[0])
-  const [vencedor, setVencedor] = useState(null)
-  const [rodada, setRodada] = useState(0) // incrementar re-dispara o sorteio
-  const [imgErro, setImgErro] = useState(false)
-  const timers = useRef([])
-
-  useEffect(() => {
-    if (!pool.length) return
-    setGirando(true)
-    setVencedor(null)
-    setImgErro(false)
-    const escolhido = pool[Math.floor(Math.random() * pool.length)]
-    let delay = 60
-    let elapsed = 0
-
-    const tick = () => {
-      setAtual(pool[Math.floor(Math.random() * pool.length)])
-      elapsed += delay
-      delay *= 1.12 // desacelera progressivamente
-      if (elapsed < 2200) {
-        timers.current.push(setTimeout(tick, delay))
-      } else {
-        setAtual(escolhido)
-        setVencedor(escolhido)
-        setGirando(false)
-      }
-    }
-    timers.current.push(setTimeout(tick, delay))
-    return () => {
-      timers.current.forEach(clearTimeout)
-      timers.current = []
-    }
-  }, [pool, rodada])
-
-  const w = vencedor
-  const wSrc = imgSrc(w?.imageUrl)
-  const mostraImg = wSrc && !imgErro
+export default function RouletteModal({ pool, onClose, onSelect, ehDesejo }) {
+  const [rodada, setRodada] = useState(0)
 
   return (
-    <div className="overlay" onClick={girando ? undefined : onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>🎡 Roleta de jogos</h3>
-          {!girando && <button className="x" onClick={onClose}>×</button>}
-        </div>
+    <Modal title="Roleta de jogos" onClose={onClose}>
+      <Sorteio
+        key={rodada}
+        pool={pool}
+        onSelect={onSelect}
+        ehDesejo={ehDesejo}
+        onRepetir={() => setRodada((n) => n + 1)}
+      />
+    </Modal>
+  )
+}
 
-        <div className="roulette-stage">
-          {girando || !w ? (
-            <>
-              <div className="pointer">▼</div>
-              <div className="reel">
-                <div className="reel-name">{atual?.nome}</div>
-              </div>
-              <p style={{ color: 'var(--text-soft)', margin: 0 }}>Sorteando…</p>
-            </>
-          ) : (
-            <>
-              <div className="winner-card">
-                {mostraImg ? (
-                  <img src={wSrc} alt={w.nome} onError={() => setImgErro(true)} />
-                ) : (
-                  <span className="ph" style={{ background: corPlaceholder(w.nome) }}>
-                    {inicial(w.nome)}
-                  </span>
-                )}
-                <div>
-                  <h2>{w.nome}</h2>
-                  <p>{w.estilo}</p>
-                  <p style={{ marginTop: 4 }}>
-                    👥 {formatJogadores(w)} · ⏱ {formatTempo(w)}
-                    {w.nota_ludopedia != null && ` · ★ ${w.nota_ludopedia.toFixed(1)}`}
-                  </p>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button
-                  className="btn btn-green"
-                  onClick={() => {
-                    onPlay(w)
-                    onClose()
-                  }}
-                >
-                  🎲 Vamos jogar! (registrar)
-                </button>
-                <button className="btn btn-outline" onClick={() => setRodada((r) => r + 1)}>
-                  ↻ Girar de novo
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+function Sorteio({ pool, onSelect, ehDesejo, onRepetir }) {
+  const [atual, setAtual] = useState(pool[0])
+  const [vencedor, setVencedor] = useState(null)
+
+  useEffect(() => {
+    const aleatorio = () => pool[Math.floor(Math.random() * pool.length)]
+    const escolhido = aleatorio()
+    if (pool.length === 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setVencedor(escolhido)
+      return
+    }
+    let timer
+    let delay = 60
+    let elapsed = 0
+    function tick() {
+      elapsed += delay
+      if (elapsed >= 2200) {
+        setVencedor(escolhido)
+        return
+      }
+      setAtual(aleatorio())
+      delay *= 1.12
+      timer = setTimeout(tick, delay)
+    }
+    timer = setTimeout(tick, delay)
+    return () => clearTimeout(timer)
+  }, [pool])
+
+  return (
+    <div className="modal-body roulette-stage">
+      {vencedor ? (
+        <>
+          <div className="winner-card" role="status">
+            <div className="winner-cover" style={{ '--cover-color': corPlaceholder(vencedor.nome) }}>
+              <Cover game={vencedor} lazy={false} />
+            </div>
+            <div>
+              <h3>{vencedor.nome}</h3>
+              {vencedor.estilo && <p>{vencedor.estilo}</p>}
+              <p>👥 {formatJogadores(vencedor)} · ⏱ {formatTempo(vencedor)}
+                {vencedor.nota_ludopedia != null && (' · ★ ' + vencedor.nota_ludopedia.toFixed(1))}
+              </p>
+            </div>
+          </div>
+          <div className="roulette-actions">
+            <button className="btn btn-green" onClick={() => onSelect(vencedor)}>
+              {ehDesejo ? 'Ver jogo sorteado' : 'Registrar partida'}
+            </button>
+            {pool.length > 1 && <button className="btn btn-outline" onClick={onRepetir}>Girar de novo</button>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="pointer" aria-hidden="true">▼</div>
+          <div className="reel" aria-hidden="true"><div className="reel-name">{atual.nome}</div></div>
+          <p className="roulette-status" role="status">Sorteando entre {pool.length} jogos…</p>
+        </>
+      )}
     </div>
   )
 }

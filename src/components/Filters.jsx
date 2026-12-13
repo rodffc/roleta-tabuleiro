@@ -8,6 +8,10 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
     }))
   }
   const set = (patch) => setFiltros((f) => ({ ...f, ...patch }))
+  const numero = (campo) => (e) => {
+    const { value, valueAsNumber, validity } = e.target
+    if (validity.valid) set({ [campo]: value ? valueAsNumber : null })
+  }
 
   return (
     <div className="filters">
@@ -19,6 +23,7 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
               <button
                 key={c}
                 className={'chip' + (filtros.categorias.includes(c) ? ' active' : '')}
+                aria-pressed={filtros.categorias.includes(c)}
                 onClick={() => toggleCat(c)}
               >
                 {c}
@@ -34,6 +39,7 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
               <button
                 key={t}
                 className={'chip' + (filtros.tipo === t ? ' active' : '')}
+                aria-pressed={filtros.tipo === t}
                 onClick={() => set({ tipo: t })}
               >
                 {t}
@@ -43,53 +49,21 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
         </div>
 
         <div className="filter-group">
-          <h4>Nº de jogadores</h4>
-          <div className="range-row">
-            <input
-              type="range"
-              min="0"
-              max="16"
-              value={filtros.jogadores}
-              onChange={(e) => set({ jogadores: Number(e.target.value) })}
-            />
-            <b>{filtros.jogadores === 0 ? 'Qualquer' : `${filtros.jogadores} jog.`}</b>
-          </div>
-          <small style={{ color: 'var(--text-soft)' }}>
-            Mostra jogos que suportam essa quantidade.
-          </small>
+          <h4><label htmlFor="filtro-jogadores">Nº de jogadores</label></h4>
+          <input id="filtro-jogadores" type="number" min="1" max="99" placeholder="Qualquer"
+            value={filtros.jogadores ?? ''} onChange={numero('jogadores')} />
         </div>
 
         <div className="filter-group">
-          <h4>Duração máxima</h4>
-          <div className="range-row">
-            <input
-              type="range"
-              min="15"
-              max="60"
-              step="5"
-              value={filtros.tempoMax}
-              onChange={(e) => set({ tempoMax: Number(e.target.value) })}
-            />
-            <b>{filtros.tempoMax >= 60 ? 'Qualquer' : `≤ ${filtros.tempoMax}m`}</b>
-          </div>
+          <h4><label htmlFor="filtro-tempo">Duração máxima (min)</label></h4>
+          <input id="filtro-tempo" type="number" min="1" placeholder="Qualquer"
+            value={filtros.tempoMax ?? ''} onChange={numero('tempoMax')} />
         </div>
 
         <div className="filter-group">
-          <h4>Idade mínima</h4>
-          <div className="range-row">
-            <input
-              type="range"
-              min="0"
-              max="16"
-              step="1"
-              value={filtros.idadeMax}
-              onChange={(e) => set({ idadeMax: Number(e.target.value) })}
-            />
-            <b>{filtros.idadeMax >= 16 ? 'Qualquer' : `até ${filtros.idadeMax}+`}</b>
-          </div>
-          <small style={{ color: 'var(--text-soft)' }}>
-            Jogos indicados para essa idade ou menos.
-          </small>
+          <h4><label htmlFor="filtro-idade">Idade do jogador mais novo</label></h4>
+          <input id="filtro-idade" type="number" min="0" max="130" placeholder="Qualquer"
+            value={filtros.idadeMax ?? ''} onChange={numero('idadeMax')} />
         </div>
 
         <div className="filter-group">
@@ -105,6 +79,7 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
               <button
                 key={v}
                 className={'chip' + (filtros.partidas === v ? ' active' : '')}
+                aria-pressed={filtros.partidas === v}
                 onClick={() => set({ partidas: v })}
               >
                 {label}
@@ -118,6 +93,7 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
           <div className="chips">
             <button
               className={'chip' + (filtros.soFavoritos ? ' active' : '')}
+              aria-pressed={filtros.soFavoritos}
               onClick={() => set({ soFavoritos: !filtros.soFavoritos })}
             >
               ⭐ Só favoritos

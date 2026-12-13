@@ -8,6 +8,9 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 const SITE = 'https://ludopedia.com.br'
+const HTTP_TIMEOUT = 10000
+const NAVEGADOR = typeof window !== 'undefined'
+const PROXY = import.meta.env?.VITE_LUDOPEDIA_PROXY || (import.meta.env?.DEV ? '/lp' : '')
 
 function isNative() {
   try {
@@ -17,19 +20,26 @@ function isNative() {
   }
 }
 
+export const ludopediaDisponivel = !NAVEGADOR || isNative() || Boolean(PROXY)
+
 async function getText(path) {
   const headers = { 'Accept-Language': 'pt-BR,pt;q=0.9' }
-  // App Android: requisição nativa direta (sem CORS, sem depender de patch do fetch)
   if (isNative()) {
-    const res = await CapacitorHttp.get({ url: SITE + path, headers })
-    if (res.status >= 400) throw new Error(`HTTP ${res.status}`)
-    return typeof res.data === 'string' ? res.data : String(res.data ?? '')
+    const res = await CapacitorHttp.get({ url: SITE + path, headers, connectTimeout: HTTP_TIMEOUT, readTimeout: HTTP_TIMEOUT })
+    if (res.status < 200 || res.status >= 300 || typeof res.data !== 'string') throw new Error('Resposta inválida da Ludopedia.')
+    return res.data
   }
-  // Navegador (dev): proxy "/lp"; Node: URL completa
-  const url = (typeof window === 'undefined' ? SITE : '/lp') + path
-  const res = await fetch(url, { headers })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.text()
+  if (!ludopediaDisponivel) throw new Error('A consulta está disponível no Android ou no servidor local.')
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), HTTP_TIMEOUT)
+  try {
+    const url = (NAVEGADOR ? PROXY : SITE) + path
+    const res = await fetch(url, { headers, signal: controller.signal })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.text()
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function meta(raw, prop) {
@@ -39,11 +49,15 @@ function meta(raw, prop) {
 
 function decode(s) {
   return s
-    .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
+    .replace(/&#(x[\da-f]+|\d+);/gi, (entity, n) => {
+      const code = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : Number(n)
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity
+    })
+    .replace(/&amp;/g, '&')
 }
 
 function numAposRotulo(h, rotulo) {
@@ -96,25 +110,6 @@ function parse(raw, slug) {
   }
 }
 
-// ---------------- API oficial (com token) ----------------
-const K_TOKEN = 'rt_ludo_token'
-
-export const getToken = () => {
-  try {
-    return localStorage.getItem(K_TOKEN) || ''
-  } catch {
-    return ''
-  }
-}
-export const setToken = (t) => {
-  try {
-    if (t) localStorage.setItem(K_TOKEN, t.trim())
-    else localStorage.removeItem(K_TOKEN)
-  } catch {
-    /* ignore */
-  }
-}
-
 // ---------------- Descobrir jogos (sem token, via páginas do site) ----------------
 const SINGULAR = { categorias: 'categoria', temas: 'tema', mecanicas: 'mecanica' }
 const PARAM = { categorias: 'id_categoria', temas: 'id_tema', mecanicas: 'id_mecanica' }
@@ -138,6 +133,7 @@ export async function listarFiltro(tipo) {
     out.push({ id: m[1], nome: decode(m[2].trim()) })
   }
   out.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  if (!out.length) throw new Error('A lista de filtros está indisponível.')
   cacheTaxonomia.set(tipo, out)
   return out
 }
@@ -238,9 +234,10 @@ export async function buscarPorNome(nome) {
   const chave = `nome:${q.toLowerCase()}`
   if (cachePagina.has(chave)) return cachePagina.get(chave)
   const reqs = [1, 2].map((p) =>
-    getText(`/search?search=${encodeURIComponent(q)}&pagina=${p}`).then(parseListaJogos).catch(() => []),
+    getText(`/search?search=${encodeURIComponent(q)}&pagina=${p}`).then(parseListaJogos),
   )
-  const paginas = await Promise.all(reqs)
+  const resultados = await Promise.allSettled(reqs)
+  const paginas = resultados.flatMap((resultado) => resultado.status === 'fulfilled' ? [resultado.value] : [])
   const out = []
   const seen = new Set()
   for (const pg of paginas) {
@@ -251,14 +248,22 @@ export async function buscarPorNome(nome) {
       }
     }
   }
-  cachePagina.set(chave, out)
+  if (!out.length && paginas.length < reqs.length) throw new Error('A busca na Ludopedia está indisponível.')
+  if (paginas.length === reqs.length) cachePagina.set(chave, out)
   return out
 }
 
 // Busca os dados completos de um jogo pela sua slug (para enriquecer ao adicionar).
 export async function dadosPorSlug(slug) {
-  const raw = await getText(`/jogo/${slug}`)
-  return parse(raw, slug)
+  const raw = await getText(`/jogo/${validarSlug(slug)}`)
+  const jogo = parse(raw, slug)
+  if (!jogo.nome) throw new Error('A ficha do jogo está indisponível.')
+  return jogo
+}
+
+function validarSlug(slug) {
+  if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error('Identificador de jogo inválido.')
+  return slug
 }
 
 function mediana(arr) {
@@ -272,7 +277,7 @@ function mediana(arr) {
 // Prioriza condição "Novo" e descarta acessórios/itens baratos (outliers baixos),
 // que costumam puxar a média para baixo. null se houver poucos anúncios.
 export async function precoPorSlug(slug) {
-  const html = await getText(`/jogo/${slug}?v=anuncios`)
+  const html = await getText(`/jogo/${validarSlug(slug)}?v=anuncios`)
   const novos = []
   const todos = []
   for (const tr of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -291,13 +296,4 @@ export async function precoPorSlug(slug) {
   // remove itens muito abaixo da mediana (acessórios, peças avulsas)
   const limpo = base.filter((v) => v >= m0 * 0.5)
   return Math.round(mediana(limpo) * 100) / 100
-}
-
-// Retorna os dados do 1º resultado da busca, ou null se não encontrar.
-export async function buscarNaLudopedia(query) {
-  const s = await getText(`/search?search=${encodeURIComponent(query)}`)
-  const slug = (s.match(/\/jogo\/([a-z0-9-]+)/i) || [])[1]
-  if (!slug) return null
-  const raw = await getText(`/jogo/${slug}`)
-  return parse(raw, slug)
 }

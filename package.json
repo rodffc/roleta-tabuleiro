@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test",
     "preview": "vite preview",
     "enrich": "node scripts/enrich-images.mjs",
     "sync": "vite build && cap sync android",

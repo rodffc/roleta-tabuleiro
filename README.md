@@ -14,6 +14,7 @@ Para gerar a versão final (pasta `dist/`):
 ```bash
 npm run build
 npm run preview
+npm test            # valida persistência, filtros e integração com respostas simuladas
 ```
 
 ### Acessar de outro dispositivo na mesma rede
@@ -38,7 +39,7 @@ para um repositório no GitHub e:
 
 ### Opção B — Build local
 
-Pré-requisitos: **JDK 17** e **Android Studio** (ou Android SDK + variável `ANDROID_HOME`).
+Use **Node.js 22**, **JDK 21** e **Android Studio** (ou o Android SDK com `ANDROID_HOME`).
 
 ```bash
 npm run android      # build web + sync + abre no Android Studio (Run ▶ gera/instala o app)
@@ -57,31 +58,33 @@ Sempre que mudar o código web, rode `npm run sync` antes de gerar o APK de novo
   - Tipo (Base / Expansão)
   - Nº de jogadores
   - Duração máxima
-  - Idade mínima
+  - Idade do jogador mais novo
   - Só favoritos ⭐
 - **Ordenação** por nota, ranking Ludopedia, nome ou duração.
 - **Lista** com foto + informações principais de cada jogo.
-- **🎡 Roleta**: sorteia um jogo aleatório **respeitando os filtros ativos** (filtre "cooperativo, 4 jogadores" e a roleta sorteia só entre esses).
+- **🎡 Roleta**: sorteia um jogo da lista e da busca atuais. Na coleção, o resultado permite registrar uma partida. Nos desejos, ele abre a ficha do jogo.
 - **Adicionar / editar / excluir** jogos (✎ e 🗑 nos cards, "+ Adicionar" no topo).
   - Ao adicionar, digite o nome e clique **🔎 Ludopedia** para buscar automaticamente
     capa, nota, ranking, idade, tempo e nº de jogadores direto da Ludopedia.
 - **Clicar no jogo** abre os detalhes completos em um pop-up.
 - **Histórico de partidas** (📜): botão "🎲 Joguei" registra a partida; veja contagem por jogo e quais ainda não jogou.
-- Tudo é salvo localmente no navegador (`localStorage`). "Restaurar coleção original" (rodapé) volta ao arquivo inicial.
+- Os dados ficam no aparelho (`localStorage`). Um backup antigo da Roleta pode ser restaurado pelo mesmo botão **Backup**.
 - **💾 Backup**: exporta/importa todos os seus dados (jogos, favoritos, histórico) em um
   arquivo JSON. Guarde-o no Drive/e-mail para **não perder nada ao reinstalar o app** ou
   trocar de aparelho. No Android o backup automático do Google também está habilitado.
 
-## Imagens dos jogos (BoardGameGeek)
+A busca e a consulta de preços da Ludopedia funcionam no APK e em `npm run dev`. Para habilitá-las
+em uma hospedagem web, configure um proxy para a Ludopedia e informe seu endereço em `VITE_LUDOPEDIA_PROXY` no build.
 
-O arquivo de dados não vem com fotos. Para buscá-las automaticamente no BGG:
+## Capas e fichas da Ludopedia
+
+As capas da coleção inicial já estão em `public/capas/` e funcionam offline. Para buscar as capas que faltam:
 
 ```bash
 npm run enrich
 ```
 
-> ⚠️ Rode na **sua máquina** (IP residencial). A API do BGG bloqueia IPs de datacenter.
-> O script só busca jogos sem imagem; use `npm run enrich -- --force` para refazer tudo.
+Use `npm run enrich -- --force` para atualizar também as capas que já existem.
 
 Enquanto não houver imagem, o card mostra um **placeholder colorido** com a inicial do jogo.
 Você também pode colar uma **URL de imagem** manualmente ao editar qualquer jogo.
@@ -91,8 +94,10 @@ Você também pode colar uma **URL de imagem** manualmente ao editar qualquer jo
 O app parte de `src/data/games.json`, gerado do seu arquivo:
 
 ```bash
-node scripts/build-data.mjs ../jogos_de_tabuleiro.json
+node scripts/build-data.mjs jogos_de_tabuleiro.json
 ```
+
+O comando recria a base a partir do arquivo original. Use `npm run enrich` para baixar as capas da base recriada.
 
 ## Estrutura
 
@@ -104,5 +109,5 @@ src/
   App.jsx                 # tela principal
 scripts/
   build-data.mjs          # converte o JSON original
-  enrich-images.mjs       # busca capas no BGG
+  enrich-images.mjs       # busca capas na Ludopedia
 ```

@@ -33,9 +33,26 @@ export function inicial(nome) {
 // Resolve a fonte da imagem: capa local (public/capas) ou URL externa.
 export function imgSrc(url) {
   if (!url) return null
-  if (/^(https?:|data:|blob:)/.test(url)) return url
-  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/'
-  return base + url.replace(/^\//, '')
+  if (httpUrl(url) || /^data:image\//i.test(url)) return url
+  if (/^[a-z][a-z\d+.-]*:|^[\\/]{2}/i.test(url)) return null
+  return (import.meta.env?.BASE_URL || '/') + url.replace(/^\//, '')
+}
+
+export function httpUrl(value) {
+  try {
+    const url = new URL(value)
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+export function ludopediaSlug(value) {
+  const safe = httpUrl(value)
+  if (!safe) return null
+  const url = new URL(safe)
+  if (!/^(www\.)?ludopedia\.com\.br$/i.test(url.hostname)) return null
+  return url.pathname.match(/^\/jogo\/([a-z\d-]+)\/?$/i)?.[1]?.toLowerCase() ?? null
 }
 
 export function formatJogadores(g) {
@@ -60,20 +77,24 @@ export function anoNum(ano) {
 export function formatPreco(v) {
   if (v == null || v === '') return null
   const n = Number(v)
-  if (Number.isNaN(n)) return null
+  if (!Number.isFinite(n) || n < 0) return null
   return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
 export function formatData(iso) {
   const d = new Date(iso)
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+export function normalizarBusca(s) {
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
 }
 
 export function slug(s) {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+  return normalizarBusca(s)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '')
 }

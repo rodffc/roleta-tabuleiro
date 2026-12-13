@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { listarFiltro, descobrirJogos, buscarPorNome, dadosPorSlug, precoPorSlug } from '../lib/ludopedia.js'
-import { imgSrc } from '../lib/helpers.js'
+import { useEffect, useRef, useState } from 'react'
+import { listarFiltro, descobrirJogos, buscarPorNome, dadosPorSlug, precoPorSlug, ludopediaDisponivel } from '../lib/ludopedia.js'
+import Modal from './Modal.jsx'
+import Cover from './Cover.jsx'
 
 const DIMS = [
   { tipo: 'categorias', label: 'Categoria / estilo' },
@@ -20,27 +21,28 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
   const [page, setPage] = useState(ultima?.page || 0)
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState(null)
+  const [falhaFiltros, setFalhaFiltros] = useState(false)
   const [addingKey, setAddingKey] = useState(null)
+  const aberto = useRef(false)
 
   // carrega as opções dos três filtros (cacheadas na lib)
   useEffect(() => {
+    aberto.current = true
     let vivo = true
-    Promise.all(DIMS.map((d) => listarFiltro(d.tipo).then((l) => [d.tipo, l])))
-      .then((pares) => vivo && setOpcoes(Object.fromEntries(pares)))
-      .catch((e) => {
-        if (vivo)
-          setErro(
-            'Não foi possível carregar os filtros da Ludopedia (' +
-              e.message +
-              '). Verifique a conexão.',
-          )
+    if (ludopediaDisponivel) {
+      Promise.allSettled(DIMS.map((d) => listarFiltro(d.tipo))).then((res) => {
+        if (!vivo) return
+        setOpcoes(Object.fromEntries(res.map((r, i) => [DIMS[i].tipo, r.value || []])))
+        setFalhaFiltros(res.some((r) => r.status === 'rejected'))
       })
-    return () => { vivo = false }
+    }
+    return () => { vivo = false; aberto.current = false }
   }, [])
 
   const nomeDe = (tipo, id) => opcoes[tipo].find((o) => String(o.id) === String(id))?.nome || ''
 
   async function buscar() {
+    if (carregando || addingKey) return
     const temNome = nome.trim().length > 0
     const filtros = DIMS.filter((d) => sel[d.tipo]).map((d) => ({
       tipo: d.tipo,
@@ -57,11 +59,12 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
     try {
       // busca por nome tem prioridade quando preenchido
       const lista = temNome ? await buscarPorNome(nome) : await descobrirJogos(filtros)
+      if (!aberto.current) return
       setPool(lista)
       setPage(0)
       ultima = { nome, sel, pool: lista, page: 0 }
-    } catch (e) {
-      setErro('Falha na busca: ' + e.message)
+    } catch {
+      setErro('A Ludopedia não respondeu. Verifique a conexão e tente novamente.')
     } finally {
       setCarregando(false)
     }
@@ -73,6 +76,7 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
   }, [page, pool])
 
   async function adicionar(g, destino) {
+    if (addingKey) return
     const add = destino === 'desejos' ? onAddDesejo : onAddColecao
     setAddingKey(g.slug + destino)
     try {
@@ -81,6 +85,7 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
         dadosPorSlug(g.slug),
         precoPorSlug(g.slug).catch(() => null),
       ])
+      if (!aberto.current) return
       const idadeMin = ex.idade ? Number(String(ex.idade).match(/\d+/)?.[0]) : null
       add({
         ...g,
@@ -99,7 +104,10 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
         ludopediaUrl: ex.ludopediaUrl || g.ludopediaUrl,
       })
     } catch {
-      add(g)
+      if (aberto.current) {
+        add(g)
+        setErro('Jogo adicionado com os dados disponíveis. A ficha completa não carregou.')
+      }
     } finally {
       setAddingKey(null)
     }
@@ -108,136 +116,129 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
   const totalPaginas = pool ? Math.max(1, Math.ceil(pool.length / PAGE_SIZE)) : 0
   const itens = pool ? pool.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : []
 
+  if (!ludopediaDisponivel) return (
+    <Modal title="Descobrir jogos" onClose={onClose}>
+      <div className="modal-body">
+        <p>A busca integrada está disponível no Android e no servidor local.</p>
+        <a className="lp-link" href="https://ludopedia.com.br" target="_blank" rel="noreferrer">Abrir a Ludopedia</a>
+      </div>
+    </Modal>
+  )
+
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>🔎 Descobrir jogos novos</h3>
-          <button className="x" onClick={onClose}>×</button>
-        </div>
-        <div className="modal-body">
-          <p style={{ marginTop: 0, color: 'var(--text-soft)', fontSize: '0.85rem' }}>
-            Busque pelo <b>nome</b> do jogo, ou combine filtros (categoria, tema, mecânica).
-          </p>
+    <Modal wide title="Descobrir jogos" onClose={onClose}>
+      <div className="modal-body">
+        <p style={{ marginTop: 0, color: 'var(--text-soft)', fontSize: '0.85rem' }}>
+          Busque pelo <b>nome</b> do jogo, ou combine filtros (categoria, tema, mecânica).
+        </p>
 
-          <div className="form-row">
-            <label>Nome do jogo</label>
-            <form
-              className="busca-row"
-              onSubmit={(e) => {
-                e.preventDefault()
-                buscar()
-              }}
-            >
-              <input
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                placeholder="ex: Wingspan, Catan…"
-                enterKeyHint="search"
-              />
-              {nome && (
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setNome('')} title="Limpar nome">
-                  ✕
-                </button>
-              )}
-              <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
-            </form>
-            <small style={{ color: 'var(--text-soft)' }}>
-              Se preencher o nome, a busca usa o nome (ignora os filtros abaixo).
-            </small>
-          </div>
-
-          <div className="discover-filtros">
-            {DIMS.map((d) => (
-              <label key={d.tipo}>
-                {d.label}
-                <select
-                  value={sel[d.tipo]}
-                  onChange={(e) => setSel((s) => ({ ...s, [d.tipo]: e.target.value }))}
-                >
-                  <option value="">Qualquer</option>
-                  {opcoes[d.tipo].map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
-                </select>
-              </label>
-            ))}
-            <button
-              className="btn btn-green btn-sm"
-              onClick={buscar}
-              disabled={carregando}
-              style={{ alignSelf: 'flex-end' }}
-            >
-              {carregando ? '⏳…' : '🔎 Buscar'}
+        <div className="form-row">
+          <label htmlFor="descobrir-nome">Nome do jogo</label>
+          <form
+            className="busca-row"
+            onSubmit={(e) => {
+              e.preventDefault()
+              buscar()
+            }}
+          >
+            <input
+              id="descobrir-nome"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              placeholder="ex: Wingspan, Catan…"
+              enterKeyHint="search"
+            />
+            {nome && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setNome('')} title="Limpar nome">
+                ✕
+              </button>
+            )}
+            <button type="submit" className="btn btn-green btn-sm" disabled={carregando || Boolean(addingKey)}>
+              {carregando ? 'Buscando…' : 'Buscar'}
             </button>
-          </div>
+          </form>
+          <small style={{ color: 'var(--text-soft)' }}>
+            Se preencher o nome, a busca usa o nome (ignora os filtros abaixo).
+          </small>
+        </div>
 
-          {erro && <p className="busca-erro" style={{ marginTop: 10 }}>{erro}</p>}
+        <div className="discover-filtros">
+          {DIMS.map((d) => (
+            <label key={d.tipo}>
+              {d.label}
+              <select
+                value={sel[d.tipo]}
+                onChange={(e) => setSel((s) => ({ ...s, [d.tipo]: e.target.value }))}
+              >
+                <option value="">Qualquer</option>
+                {opcoes[d.tipo].map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
 
-          {pool && (
-            <>
-              <div className="discover-head">
-                <h4 className="detail-section" style={{ margin: 0 }}>{pool.length} jogo(s)</h4>
-                {totalPaginas > 1 && (
-                  <div className="pager">
-                    <button className="btn btn-sm btn-outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹</button>
-                    <span>Pág. {page + 1}/{totalPaginas}</span>
-                    <button className="btn btn-sm btn-outline" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>›</button>
-                  </div>
-                )}
-              </div>
+        {falhaFiltros && !erro && <p role="status" className="busca-erro">Alguns filtros estão indisponíveis. Você pode buscar pelo nome.</p>}
+        {erro && <p role="status" className="busca-erro" style={{ marginTop: 10 }}>{erro}</p>}
 
-              <div className="discover-list">
-                {itens.map((g, i) => {
-                  const onde = ondeEsta(g)
-                  const ocupado = addingKey === g.slug + 'colecao' || addingKey === g.slug + 'desejos'
-                  return (
-                    <div className="discover-item" key={g.slug}>
-                      <span className="discover-rank">{page * PAGE_SIZE + i + 1}</span>
-                      {imgSrc(g.imageUrl) ? (
-                        <img src={imgSrc(g.imageUrl)} alt={g.nome} loading="lazy" />
-                      ) : (
-                        <span className="discover-ph">🎲</span>
-                      )}
-                      <div className="discover-info">
-                        <a href={g.ludopediaUrl} target="_blank" rel="noreferrer" className="discover-nome">
-                          {g.nome}
-                        </a>
-                        <span>{g.estilo}</span>
-                      </div>
-                      {onde ? (
-                        <span className="discover-status">
-                          {onde === 'desejos' ? '💖 Nos desejos' : '✓ Na coleção'}
-                        </span>
-                      ) : (
-                        <div className="discover-acoes">
-                          <button className="btn btn-sm btn-green" disabled={ocupado} onClick={() => adicionar(g, 'colecao')} title="Adicionar à coleção">
-                            {addingKey === g.slug + 'colecao' ? '⏳' : '➕ Coleção'}
-                          </button>
-                          <button className="btn btn-sm btn-outline" disabled={ocupado} onClick={() => adicionar(g, 'desejos')} title="Adicionar à lista de desejos">
-                            {addingKey === g.slug + 'desejos' ? '⏳' : '💖 Desejo'}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-                {pool.length === 0 && (
-                  <p style={{ color: 'var(--text-soft)' }}>
-                    Nenhum jogo encontrado com esses filtros combinados. Tente menos filtros.
-                  </p>
-                )}
-              </div>
-
+        {pool && (
+          <>
+            <div className="discover-head">
+              <h4 className="detail-section" style={{ margin: 0 }}>{pool.length} jogo(s)</h4>
               {totalPaginas > 1 && (
-                <div className="pager" style={{ justifyContent: 'center', marginTop: 12 }}>
-                  <button className="btn btn-sm btn-outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹ Anterior</button>
+                <div className="pager">
+                  <button className="btn btn-sm btn-outline" aria-label="Página anterior" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹</button>
                   <span>Pág. {page + 1}/{totalPaginas}</span>
-                  <button className="btn btn-sm btn-outline" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>Próxima ›</button>
+                  <button className="btn btn-sm btn-outline" aria-label="Próxima página" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>›</button>
                 </div>
               )}
-            </>
-          )}
-        </div>
+            </div>
+
+            <div className="discover-list">
+              {itens.map((g) => {
+                const onde = ondeEsta(g)
+                return (
+                  <div className="discover-item" key={g.slug}>
+                    <Cover game={g} />
+                    <div className="discover-info">
+                      <a href={g.ludopediaUrl} target="_blank" rel="noreferrer" className="discover-nome">
+                        {g.nome}
+                      </a>
+                      <span>{g.estilo}</span>
+                    </div>
+                    {onde ? (
+                      <span className="discover-status">
+                        {onde === 'desejos' ? '💖 Nos desejos' : '✓ Na coleção'}
+                      </span>
+                    ) : (
+                      <div className="discover-acoes">
+                        <button className="btn btn-sm btn-green" disabled={Boolean(addingKey)} onClick={() => adicionar(g, 'colecao')} title="Adicionar à coleção">
+                          {addingKey === g.slug + 'colecao' ? '⏳' : '➕ Coleção'}
+                        </button>
+                        <button className="btn btn-sm btn-outline" disabled={Boolean(addingKey)} onClick={() => adicionar(g, 'desejos')} title="Adicionar à lista de desejos">
+                          {addingKey === g.slug + 'desejos' ? '⏳' : '💖 Desejo'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              {pool.length === 0 && (
+                <p style={{ color: 'var(--text-soft)' }}>
+                  Nenhum jogo encontrado com esses filtros combinados. Tente menos filtros.
+                </p>
+              )}
+            </div>
+
+            {totalPaginas > 1 && (
+              <div className="pager" style={{ justifyContent: 'center', marginTop: 12 }}>
+                <button className="btn btn-sm btn-outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹ Anterior</button>
+                <span>Pág. {page + 1}/{totalPaginas}</span>
+                <button className="btn btn-sm btn-outline" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>Próxima ›</button>
+              </div>
+            )}
+          </>
+        )}
       </div>
-    </div>
+    </Modal>
   )
 }

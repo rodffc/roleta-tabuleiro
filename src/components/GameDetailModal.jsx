@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import Modal from './Modal.jsx'
+import Cover from './Cover.jsx'
 import {
   corPlaceholder,
-  inicial,
-  imgSrc,
+  httpUrl,
   formatJogadores,
   formatTempo,
   formatPreco,
@@ -11,10 +11,7 @@ import {
 
 export default function GameDetailModal({ game, modo = 'colecao', fav, vezesJogado, onClose, onToggleFav, onPlay, onComprar, onEdit, onDelete }) {
   const ehDesejo = modo === 'desejos'
-  const [imgErro, setImgErro] = useState(false)
-  const src = imgSrc(game.imageUrl)
-  const mostraImg = src && !imgErro
-  const ehExpansao = /expans/i.test(game.tipo || '')
+  const ludopediaUrl = httpUrl(game.ludopediaUrl)
 
   const linhas = [
     ['Tipo', game.tipo],
@@ -33,93 +30,74 @@ export default function GameDetailModal({ game, modo = 'colecao', fav, vezesJoga
   ].filter(([, v]) => v != null && v !== '')
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>
-            {game.ludopediaUrl ? (
-              <a href={game.ludopediaUrl} target="_blank" rel="noreferrer" className="detail-title-link" title="Abrir na Ludopedia">
-                {game.nome} 🔗
-              </a>
-            ) : (
-              game.nome
-            )}
-            {ehExpansao && <span className="exp-tag" style={{ marginLeft: 8 }}>EXP</span>}
-          </h3>
-          <button className="x" onClick={onClose}>×</button>
-        </div>
-
-        <div className="modal-body">
-          <div className="detail-top">
-            <div className="detail-cover" style={{ background: corPlaceholder(game.nome) }}>
-              {mostraImg ? (
-                <img src={src} alt={game.nome} onError={() => setImgErro(true)} />
-              ) : (
-                <span className="ph">{inicial(game.nome)}</span>
-              )}
-            </div>
-            <div className="detail-info">
-              <button
-                className={'btn btn-sm ' + (fav ? 'btn-orange' : 'btn-outline')}
-                onClick={() => onToggleFav(game.id)}
-                style={{ marginBottom: 10 }}
-              >
-                {fav ? '⭐ Favorito' : '☆ Favoritar'}
-              </button>
-              <table className="detail-table">
-                <tbody>
-                  {linhas.map(([k, v]) => (
-                    <tr key={k}>
-                      <th>{k}</th>
-                      <td>{v}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+    <Modal wide title={game.nome} onClose={onClose}>
+      <div className="modal-body">
+        <div className="detail-top">
+          <div className="detail-cover" style={{ '--cover-color': corPlaceholder(game.nome) }}>
+            <Cover game={game} lazy={false} />
           </div>
-
-          {game.descricao && (
-            <>
-              <h4 className="detail-section">Descrição</h4>
-              <p className="detail-desc">{game.descricao}</p>
-            </>
-          )}
-
-          {game.busca?.length > 0 && (
-            <>
-              <h4 className="detail-section">Também conhecido por</h4>
-              <div className="chips">
-                {game.busca.map((b) => (
-                  <span className="chip" key={b}>{b}</span>
+          <div className="detail-info">
+            <button
+              className={'btn btn-sm ' + (fav ? 'btn-orange' : 'btn-outline')}
+              aria-pressed={fav}
+              onClick={() => onToggleFav(game.id)}
+              style={{ marginBottom: 10 }}
+            >
+              {fav ? '⭐ Favorito' : '☆ Favoritar'}
+            </button>
+            <table className="detail-table">
+              <tbody>
+                {linhas.map(([k, v]) => (
+                  <tr key={k}>
+                    <th>{k}</th>
+                    <td>{v}</td>
+                  </tr>
                 ))}
-              </div>
-            </>
-          )}
-
-          {game.ludopediaUrl && (
-            <p style={{ marginTop: 14 }}>
-              <a href={game.ludopediaUrl} target="_blank" rel="noreferrer" className="lp-link">
-                🔗 Ver na Ludopedia
-              </a>
-            </p>
-          )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div className="modal-foot" style={{ justifyContent: 'space-between' }}>
-          <button className="btn btn-danger btn-sm" onClick={() => onDelete(game)}>
-            {ehDesejo ? '🗑 Remover' : '🗑 Excluir'}
-          </button>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn btn-outline btn-sm" onClick={() => onEdit(game)}>✎ Editar</button>
-            {ehDesejo ? (
-              <button className="btn btn-green btn-sm" onClick={() => onComprar(game)}>✓ Comprei</button>
-            ) : (
-              <button className="btn btn-green btn-sm" onClick={() => onPlay(game)}>🎲 Joguei</button>
-            )}
-          </div>
+        {game.descricao && (
+          <>
+            <h4 className="detail-section">Descrição</h4>
+            <p className="detail-desc">{game.descricao}</p>
+          </>
+        )}
+
+        {game.busca?.length > 0 && (
+          <>
+            <h4 className="detail-section">Também conhecido por</h4>
+            <div className="chips">
+              {game.busca.map((b) => (
+                <span className="chip" key={b}>{b}</span>
+              ))}
+            </div>
+          </>
+        )}
+
+        {ludopediaUrl && (
+          <p style={{ marginTop: 14 }}>
+            <a href={ludopediaUrl} target="_blank" rel="noreferrer" className="lp-link">
+              🔗 Ver na Ludopedia
+            </a>
+          </p>
+        )}
+      </div>
+
+      <div className="modal-foot" style={{ justifyContent: 'space-between' }}>
+        <button className="btn btn-danger btn-sm" onClick={() => onDelete(game)}>
+          {ehDesejo ? '🗑 Remover' : '🗑 Excluir'}
+        </button>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="btn btn-outline btn-sm" onClick={() => onEdit(game)}>✎ Editar</button>
+          {ehDesejo ? (
+            <button className="btn btn-green btn-sm" onClick={() => onComprar(game)}>✓ Comprei</button>
+          ) : (
+            <button className="btn btn-green btn-sm" onClick={() => onPlay(game)}>🎲 Joguei</button>
+          )}
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

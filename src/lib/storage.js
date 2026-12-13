@@ -1,158 +1,165 @@
-// Persistência local (localStorage). Os dados ficam no navegador do usuário,
-// partindo do JSON embarcado (src/data/games.json) na primeira execução.
-import seed from '../data/games.json'
-import { getToken, setToken } from './ludopedia.js'
+// Coleção, desejos, favoritos e partidas são gravados juntos para que uma
+// restauração ou transferência entre listas não possa ficar pela metade.
+import seed from '../data/games.json' with { type: 'json' }
+import { httpUrl, ludopediaSlug } from './helpers.js'
 
-const K_GAMES = 'rt_games_v1'
-const K_FAVS = 'rt_favs_v1'
-const K_HIST = 'rt_history_v1'
-const K_DELETED = 'rt_deleted_v1'
-const K_WISH = 'rt_wishlist_v1'
+const KEY = 'rt_data_v2'
+const APP = 'roleta-tabuleiro'
+const base = new Map(seed.jogos.map((game) => [game.id, game]))
 
-function read(key, fallback) {
+function read(key) {
   try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
+    return JSON.parse(localStorage.getItem(key))
   } catch {
-    return fallback
-  }
-}
-function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch (e) {
-    console.warn('Falha ao salvar', key, e)
+    return null
   }
 }
 
-export function loadGames() {
-  const stored = read(K_GAMES, null)
-  if (stored && Array.isArray(stored) && stored.length) {
-    const byId = Object.fromEntries(seed.jogos.map((g) => [g.id, g]))
-    let mudou = false
-    // Backfill: completa capas vindas do arquivo para quem abriu antes do enrich.
-    const merged = stored.map((g) => {
-      if (!g.imageUrl && byId[g.id]?.imageUrl) {
-        mudou = true
-        return { ...g, imageUrl: byId[g.id].imageUrl, ludopediaUrl: byId[g.id].ludopediaUrl }
-      }
-      return g
+const texto = (value) => (typeof value === 'string' ? value.trim() : '')
+const dataValida = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value))
+const registro = (value) => value && typeof value === 'object' && !Array.isArray(value)
+
+function numero(value, min, max = Infinity, inteiro = true) {
+  if (typeof value !== 'number' && !texto(value)) return null
+  const n = Number(value)
+  return Number.isFinite(n) && n >= min && n <= max && (!inteiro || Number.isInteger(n)) ? n : null
+}
+
+function normalizarJogo(game) {
+  if (!registro(game) || !texto(game.id) || !texto(game.nome)) return null
+  return {
+    ...game,
+    id: texto(game.id),
+    nome: texto(game.nome),
+    busca: lista(game.busca, texto),
+    tipo: texto(game.tipo) || 'Base',
+    estilo: texto(game.estilo),
+    descricao: texto(game.descricao),
+    editora: texto(game.editora) || null,
+    idade: texto(game.idade) || null,
+    idade_min: numero(game.idade_min, 0) ?? numero(texto(game.idade).match(/^\d+/)?.[0], 0),
+    jogadores_min: numero(game.jogadores_min, 1),
+    jogadores_max: numero(game.jogadores_max, 1),
+    tempo_min: numero(game.tempo_min, 0),
+    tempo_max: numero(game.tempo_max, 0),
+    ano: texto(game.ano) || numero(game.ano, 0),
+    nota_ludopedia: numero(game.nota_ludopedia, 0, 10, false),
+    rank_ludopedia: numero(game.rank_ludopedia, 1),
+    preco: numero(game.preco, 0, Infinity, false),
+    ludopediaUrl: httpUrl(game.ludopediaUrl),
+    imageUrl: texto(game.imageUrl) || null,
+    dataInclusao: dataValida(game.dataInclusao) ? game.dataInclusao : undefined,
+  }
+}
+
+function normalizarPartida(partida) {
+  if (!registro(partida) || !texto(partida.gameId) || !dataValida(partida.date)) return null
+  return {
+    gameId: texto(partida.gameId),
+    nome: texto(partida.nome),
+    date: partida.date,
+    players: numero(partida.players, 1, 99),
+    nota: numero(partida.nota, 1, 5),
+  }
+}
+
+function lista(value, normalize) {
+  return Array.isArray(value) ? value.map(normalize).filter(Boolean) : []
+}
+
+function normalizar(dados) {
+  const ids = new Set()
+  function jogos(value) {
+    return lista(value, normalizarJogo).filter((game) => {
+      if (ids.has(game.id)) return false
+      ids.add(game.id)
+      return true
     })
-    // Traz jogos NOVOS do arquivo (ex.: incluídos depois), exceto os que você excluiu.
-    const idsAtuais = new Set(stored.map((g) => g.id))
-    const deletados = new Set(read(K_DELETED, []))
-    const novos = seed.jogos.filter((g) => !idsAtuais.has(g.id) && !deletados.has(g.id))
-    if (novos.length) {
-      mudou = true
-      merged.push(...novos)
-    }
-    if (mudou) write(K_GAMES, merged)
-    return merged
   }
-  // primeira vez: semeia a partir do JSON embarcado
-  const initial = seed.jogos
-  write(K_GAMES, initial)
-  return initial
-}
-export const saveGames = (games) => write(K_GAMES, games)
-
-export const loadFavs = () => read(K_FAVS, [])
-export const saveFavs = (favs) => write(K_FAVS, favs)
-
-export const loadHistory = () => read(K_HIST, [])
-export const saveHistory = (h) => write(K_HIST, h)
-
-export const loadWishlist = () => read(K_WISH, [])
-export const saveWishlist = (w) => write(K_WISH, w)
-
-// Marca um jogo como excluído para que não retorne do arquivo ao recarregar.
-export function markDeleted(id) {
-  const set = new Set(read(K_DELETED, []))
-  set.add(id)
-  write(K_DELETED, [...set])
+  return {
+    games: jogos(dados.games),
+    wishlist: jogos(dados.wishlist),
+    favs: [...new Set(lista(dados.favs, texto))],
+    history: lista(dados.history, normalizarPartida),
+    deleted: [...new Set(lista(dados.deleted, texto))],
+  }
 }
 
-// Atualiza capas, nota e ranking a partir do arquivo de dados (atualizado por
-// `npm run enrich`) e adiciona jogos novos do arquivo, preservando jogos
-// adicionados pelo usuário e demais edições.
-export function syncFromSeed(current) {
-  const bySeed = Object.fromEntries(seed.jogos.map((g) => [g.id, g]))
-  const merged = current.map((g) => {
-    const s = bySeed[g.id]
-    // só atualiza se for a MESMA versão do arquivo (mesmo link), para não
-    // sobrescrever uma versão diferente que você adicionou com id parecido
-    const mesmaVersao = s && (!g.ludopediaUrl || !s.ludopediaUrl || g.ludopediaUrl === s.ludopediaUrl)
-    if (!mesmaVersao) return g
+function preservarAusentes(dados) {
+  const presentes = new Set(dados.games.map((game) => game.id))
+  return {
+    ...dados,
+    deleted: [...new Set([...dados.deleted, ...[...base.keys()].filter((id) => !presentes.has(id))])],
+  }
+}
+
+function mesmaEdicao(game, original) {
+  if (!game.ludopediaUrl || !original.ludopediaUrl) return true
+  const slug = ludopediaSlug(game.ludopediaUrl)
+  return slug ? slug === ludopediaSlug(original.ludopediaUrl) : game.ludopediaUrl === original.ludopediaUrl
+}
+
+export function syncFromSeed(dados, atualizar = true) {
+  const games = dados.games.map((game) => {
+    const original = base.get(game.id)
+    if (!original || !mesmaEdicao(game, original)) return game
+    if (!atualizar && game.imageUrl) return game
+    const ficha = atualizar ? {
+      nota_ludopedia: original.nota_ludopedia ?? game.nota_ludopedia,
+      rank_ludopedia: original.rank_ludopedia ?? game.rank_ludopedia,
+      preco: game.preco ?? original.preco,
+    } : {}
     return {
-      ...g,
-      imageUrl: s.imageUrl,
-      ludopediaUrl: s.ludopediaUrl,
-      nota_ludopedia: s.nota_ludopedia,
-      rank_ludopedia: s.rank_ludopedia,
-      // mantém um preço que você editou manualmente; senão usa o do arquivo
-      preco: g.preco != null ? g.preco : s.preco,
+      ...game,
+      ...ficha,
+      imageUrl: original.imageUrl || game.imageUrl,
+      ludopediaUrl: game.ludopediaUrl || original.ludopediaUrl,
     }
   })
-  // adiciona jogos NOVOS do arquivo, exceto os que você já excluiu
-  const idsAtuais = new Set(current.map((g) => g.id))
-  const deletados = new Set(read(K_DELETED, []))
-  const novos = seed.jogos.filter((g) => !idsAtuais.has(g.id) && !deletados.has(g.id))
-  const out = [...merged, ...novos]
-  write(K_GAMES, out)
-  return out
-}
-
-// ids dos jogos que vêm no arquivo embarcado (para evitar colisão ao adicionar)
-export const idsDoArquivo = () => new Set(seed.jogos.map((g) => g.id))
-
-export const dataInfo = () => ({
-  fonte: seed.fonte,
-  atualizado_em: seed.atualizado_em || seed.consultado_em || null,
-})
-
-// Restaura a coleção original (descarta inclusões/exclusões locais).
-export function resetGames() {
-  write(K_DELETED, [])
-  write(K_GAMES, seed.jogos)
-  return seed.jogos
-}
-
-// Exclui TODOS os jogos da coleção e marca-os como excluídos (não voltam ao atualizar).
-export function excluirTodaColecao() {
-  const atuais = read(K_GAMES, [])
-  const del = new Set(read(K_DELETED, []))
-  for (const g of atuais) del.add(g.id)
-  for (const g of seed.jogos) del.add(g.id)
-  write(K_DELETED, [...del])
-  write(K_GAMES, [])
-  return []
-}
-
-// ---------- Backup / Restauração ----------
-// Exporta TODO o estado (jogos, favoritos, histórico, exclusões) para guardar
-// fora do app e não perder nada ao reinstalar.
-export function exportData() {
-  return {
-    app: 'roleta-tabuleiro',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    games: read(K_GAMES, seed.jogos),
-    favs: read(K_FAVS, []),
-    history: read(K_HIST, []),
-    deleted: read(K_DELETED, []),
-    wishlist: read(K_WISH, []),
-    token: getToken(),
+  const ocupados = new Set([...games, ...dados.wishlist].map((game) => game.id))
+  const excluidos = new Set(dados.deleted)
+  for (const [id, game] of base) {
+    if (!ocupados.has(id) && !excluidos.has(id)) games.push(game)
   }
+  return { ...dados, games }
 }
 
-export function importData(obj) {
-  if (!obj || obj.app !== 'roleta-tabuleiro' || !Array.isArray(obj.games)) {
-    throw new Error('Arquivo de backup inválido (não é um backup da Roleta dos jogos).')
+export function loadData() {
+  const saved = read(KEY)
+  if (Array.isArray(saved?.games)) return syncFromSeed(normalizar(saved), false)
+
+  const games = read('rt_games_v1')
+  const legacy = normalizar({
+    games: Array.isArray(games) ? games : seed.jogos,
+    wishlist: read('rt_wishlist_v1'),
+    favs: read('rt_favs_v1'),
+    history: read('rt_history_v1'),
+    deleted: read('rt_deleted_v1'),
+  })
+  return syncFromSeed(Array.isArray(games) && games.length === 0 ? preservarAusentes(legacy) : legacy, false)
+}
+
+export function saveData(dados) {
+  localStorage.setItem(KEY, JSON.stringify(dados))
+}
+
+export const idsDoArquivo = () => [...base.keys()]
+
+export function exportData(dados) {
+  return { app: APP, version: 2, exportedAt: new Date().toISOString(), ...dados }
+}
+
+export function validarBackup(dados) {
+  if (!registro(dados) || dados.app !== APP || ![1, 2].includes(dados.version) || !Array.isArray(dados.games)) {
+    throw new Error('Escolha um arquivo de backup da Roleta dos Jogos (versão 1 ou 2).')
   }
-  write(K_GAMES, obj.games)
-  write(K_FAVS, Array.isArray(obj.favs) ? obj.favs : [])
-  write(K_HIST, Array.isArray(obj.history) ? obj.history : [])
-  write(K_DELETED, Array.isArray(obj.deleted) ? obj.deleted : [])
-  write(K_WISH, Array.isArray(obj.wishlist) ? obj.wishlist : [])
-  if (obj.token) setToken(obj.token) // restaura o token da API da Ludopedia
+  const campos = ['wishlist', 'favs', 'history', 'deleted']
+  if (campos.some((campo) => campo in dados && !Array.isArray(dados[campo]))) {
+    throw new Error('O backup tem listas inválidas.')
+  }
+  const normalizado = normalizar(dados)
+  if (['games', 'wishlist', 'history'].some((campo) => normalizado[campo].length !== (dados[campo]?.length ?? 0))) {
+    throw new Error('O backup tem jogos ou partidas inválidos ou jogos com IDs duplicados.')
+  }
+  return preservarAusentes(normalizado)
 }

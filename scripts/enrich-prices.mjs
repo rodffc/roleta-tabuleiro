@@ -29,6 +29,7 @@ function mediana(nums) {
 async function precoDoJogo(slug) {
   const res = await fetch(`https://ludopedia.com.br/jogo/${slug}?v=anuncios`, {
     headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9' },
+    signal: AbortSignal.timeout(10000),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const html = await res.text()
@@ -67,8 +68,7 @@ for (const game of data.jogos) {
       updated++
       console.log(`✔ ${game.nome}: R$ ${preco.toFixed(2)} (mediana de ${n} anúncios)`)
     } else {
-      game.preco = null // em branco: menos de 3 anúncios (ou nenhum)
-      console.log(`… ${game.nome}: ${n} anúncio(s) — em branco (mín. 3)`)
+      console.log(`… ${game.nome}: ${n} anúncio(s), abaixo do mínimo de 3. Preço anterior preservado.`)
     }
   } catch (e) {
     console.log(`✖ ${game.nome}: ${e.message}`)
