@@ -1,3 +1,5 @@
+import Icon from './Icon.jsx'
+
 export default function Filters({ filtros, setFiltros, categorias, onReset }) {
   const toggleCat = (cat) => {
     setFiltros((f) => ({
@@ -16,7 +18,7 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
   return (
     <div className="filters">
       <div className="filters-grid">
-        <div className="filter-group" style={{ gridColumn: '1 / -1' }}>
+        <div className="filter-group filter-categories">
           <h4>Categoria / Estilo</h4>
           <div className="chips">
             {categorias.map((c) => (
@@ -96,7 +98,7 @@ export default function Filters({ filtros, setFiltros, categorias, onReset }) {
               aria-pressed={filtros.soFavoritos}
               onClick={() => set({ soFavoritos: !filtros.soFavoritos })}
             >
-              ⭐ Só favoritos
+              <Icon name="star" filled={filtros.soFavoritos} /> Só favoritos
             </button>
           </div>
         </div>

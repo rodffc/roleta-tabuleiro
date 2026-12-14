@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { exportData, idsDoArquivo, loadData, saveData, syncFromSeed, validarBackup } from '../src/lib/storage.js'
 import { filtrosIniciais, filtrarJogos } from '../src/lib/filters.js'
-import { buscarPorNome } from '../src/lib/ludopedia.js'
+import { buscarPorNome, dadosPorSlug, precoPorSlug } from '../src/lib/ludopedia.js'
 
 function prepararStorage(t, campos = {}) {
   const storage = new Map(Object.entries(campos).map(([key, value]) => [key, JSON.stringify(value)]))
@@ -90,4 +90,34 @@ test('distingue falha de rede de busca vazia e permite uma nova tentativa', asyn
   mock.mock.mockImplementation(async () => new Response('<a href="/jogo/wingspan"><img class="img-capa" src="https://ludopedia.com.br/w.jpg"></a>'))
   const jogos = await buscarPorNome('Wingspan')
   assert.deepEqual(jogos.map((jogo) => jogo.slug), ['wingspan'])
+})
+
+test('lê jogadores, duração, idade, nota e ranking na ficha atual da Ludopedia', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(`
+    <meta property="og:title" content="Jogo de teste">
+    <div class="ludo-fh-dado__val">2 a 5</div><div class="ludo-fh-dado__rot">jogadores</div>
+    <div class="ludo-fh-dado__val">35–60 min</div><div class="ludo-fh-dado__rot">duração</div>
+    <div class="ludo-fh-dado__val">10+</div><div class="ludo-fh-dado__rot">idade</div>
+    <div class="ludo-fh-nota__n">7,4</div><div class="ludo-fh-nota__d">nota média · 10 avaliações</div>
+    <div class="ludo-fh-nota__n"><a href="/ranking">#1.505</a></div>
+    <div class="ludo-fh-nota__d">rank BG · nota rank 7,1</div>
+  `))
+  const ficha = await dadosPorSlug('jogo-de-teste')
+  assert.deepEqual([ficha.jogadores_min, ficha.jogadores_max], [2, 5])
+  assert.deepEqual([ficha.tempo_min, ficha.tempo_max], [35, 60])
+  assert.equal(ficha.idade, '10+')
+  assert.equal(ficha.nota_ludopedia, 7.4)
+  assert.equal(ficha.rank_ludopedia, 1505)
+})
+
+test('calcula a mediana de anúncios do jogo sem incluir leilões, combos ou acessórios', async (t) => {
+  const anuncio = (preco, cond = 'N', leilao = 0) => `<a data-jm-item data-preco="${preco}" data-cond="${cond}" data-leilao="${leilao}"></a>`
+  t.mock.method(globalThis, 'fetch', async () => new Response(`
+    <div id="ludo-jm-jogo" data-jm-secao>
+      ${anuncio(100)}${anuncio(120)}${anuncio(140)}${anuncio(180, 'N', 1)}${anuncio(90, 'U')}
+    </div>
+    <div id="ludo-jm-combo" data-jm-secao>${anuncio(400)}</div>
+    <div id="ludo-jm-acessorio" data-jm-secao>${anuncio(30)}</div>
+  `))
+  assert.equal(await precoPorSlug('jogo-de-teste'), 120)
 })

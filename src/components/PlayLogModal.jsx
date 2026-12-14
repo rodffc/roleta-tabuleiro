@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { formatJogadores } from '../lib/helpers.js'
+import { corPlaceholder, formatJogadores } from '../lib/helpers.js'
 import Modal from './Modal.jsx'
+import Icon from './Icon.jsx'
+import Cover from './Cover.jsx'
 
 export default function PlayLogModal({ game, onClose, onConfirm }) {
   const sugestao = Math.min(game.jogadores_min || game.jogadores_max || 2, 99)
@@ -20,19 +22,18 @@ export default function PlayLogModal({ game, onClose, onConfirm }) {
   }
 
   return (
-    <Modal title="Registrar partida" onClose={onClose}>
+    <Modal title="Registrar partida" icon="casino" onClose={onClose}>
       <form className="modal-form" onSubmit={confirmar}>
         <div className="modal-body">
-          <p style={{ marginTop: 0 }}>
-            <b>{game.nome}</b>
-            <br />
-            <span style={{ color: 'var(--text-soft)', fontSize: '0.85rem' }}>
-              Suporta {formatJogadores(game)} jogadores
-            </span>
-          </p>
+          <div className="play-summary">
+            <div className="winner-cover" style={{ '--cover-color': corPlaceholder(game.nome) }}>
+              <Cover game={game} lazy={false} />
+            </div>
+            <div><b>{game.nome}</b><span><Icon name="group" /> {formatJogadores(game)} jogadores</span></div>
+          </div>
           <div className="form-row">
             <label htmlFor="partida-jogadores">Com quantas pessoas você jogou? (incluindo você)</label>
-            <div className="chips" style={{ marginBottom: 10 }}>
+            <div className="chips player-options">
               {opcoes.map((n) => (
                 <button
                   key={n}
@@ -69,7 +70,7 @@ export default function PlayLogModal({ game, onClose, onConfirm }) {
                   aria-label={`${n} estrela(s)`}
                   aria-pressed={nota === n}
                 >
-                  ★
+                  <Icon name="star" filled={(hover || nota) >= n} />
                 </button>
               ))}
               <span className="star-val">{nota ? `${nota}/5` : '—'}</span>
@@ -78,8 +79,8 @@ export default function PlayLogModal({ game, onClose, onConfirm }) {
         </div>
         <div className="modal-foot">
           <button type="button" className="btn btn-outline" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn btn-green">
-            Registrar
+          <button type="submit" className="btn btn-primary">
+            <Icon name="check" /> Registrar
           </button>
         </div>
       </form>

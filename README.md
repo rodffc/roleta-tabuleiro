@@ -1,6 +1,6 @@
 # 🎲 Roleta dos jogos
 
-App web para selecionar, filtrar e sortear sua coleção de jogos de tabuleiro — visual inspirado na **Ludopedia** (verde + acento laranja, fontes Nunito/Open Sans).
+App web para buscar, filtrar e sortear jogos de tabuleiro da sua coleção. Usa Nunito e Material Symbols Rounded incorporados ao app.
 
 ## Como rodar
 
@@ -57,6 +57,9 @@ npm run apk
 Sempre que mudar o código web, rode `npm run sync` antes de gerar o APK de novo.
 Para atualizar a instalação oficial, use o APK assinado do GitHub. Os builds locais
 de debug usam a chave de desenvolvimento do Android.
+
+Para gerar novamente o símbolo da web, os ícones do launcher e a tela de abertura
+a partir de `assets/roleta-source.png`, rode `npm run icons`.
 
 ### Assinatura de distribuição
 

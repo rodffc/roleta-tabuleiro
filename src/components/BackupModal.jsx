@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { exportData, validarBackup } from '../lib/storage.js'
 import Modal from './Modal.jsx'
+import Icon from './Icon.jsx'
 
 const BackupFile = registerPlugin('BackupFile')
 
@@ -12,6 +13,7 @@ export default function BackupModal({ dados, onClose, onImported }) {
   const [gravando, setGravando] = useState(false)
   const fileRef = useRef(null)
   const leitor = useRef(null)
+  const copiaManual = useRef(null)
 
   useEffect(() => () => leitor.current?.abort(), [])
   const resumo = `${dados.games.length} jogos · ${dados.wishlist.length} desejos · ${dados.history.length} partidas`
@@ -48,6 +50,7 @@ export default function BackupModal({ dados, onClose, onImported }) {
       await navigator.clipboard.writeText(json)
       setStatus({ ok: true, msg: 'Backup copiado! Cole num bloco de notas, e-mail ou Drive.' })
     } catch {
+      if (copiaManual.current) copiaManual.current.open = true
       setStatus({ ok: false, msg: 'Não foi possível copiar — selecione o texto manualmente.' })
     }
   }
@@ -83,54 +86,36 @@ export default function BackupModal({ dados, onClose, onImported }) {
   }
 
   return (
-    <Modal wide title="Backup e restauração" onClose={onClose}>
-      <div className="modal-body">
-        <p style={{ marginTop: 0, color: 'var(--text-soft)', fontSize: '0.88rem' }}>
-          Guarde o backup fora do app para recuperar seus dados ao trocar de aparelho ou reinstalar.
-        </p>
-
-        <h4 className="detail-section">Exportar — {resumo}</h4>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-          <button className="btn btn-green btn-sm" disabled={gravando} onClick={baixar}>Salvar arquivo</button>
-          <button className="btn btn-outline btn-sm" onClick={copiar}>📋 Copiar backup</button>
-        </div>
-        <textarea readOnly value={json} aria-label="Backup para copiar" className="backup-text" onFocus={(e) => e.target.select()} />
-
-        <h4 className="detail-section">Restaurar</h4>
-        <p style={{ margin: '0 0 8px', color: 'var(--text-soft)', fontSize: '0.85rem' }}>
-          Escolha um arquivo de backup <b>ou</b> cole o conteúdo abaixo. Isso substitui os dados atuais.
-        </p>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-          <button className="btn btn-outline btn-sm" onClick={() => fileRef.current?.click()}>
-            📂 Escolher arquivo…
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            style={{ display: 'none' }}
-            onChange={aoEscolherArquivo}
-          />
-        </div>
-        <textarea
-          value={texto}
-          aria-label="Conteúdo do backup para restaurar"
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder="…ou cole aqui o conteúdo do backup"
-          className="backup-text"
-        />
-        <div style={{ marginTop: 8 }}>
-          <button
-            className="btn btn-green btn-sm"
-            disabled={!texto.trim()}
-            onClick={() => restaurar(texto)}
-          >
-            Restaurar do texto colado
-          </button>
-        </div>
-
+    <Modal wide title="Backup e restauração" icon="archive" onClose={onClose}>
+      <div className="modal-body backup-body">
+        <section className="backup-panel">
+          <h3>Exportar backup</h3>
+          <p>{resumo}</p>
+          <div className="action-row">
+            <button className="btn btn-primary" disabled={gravando} onClick={baixar}><Icon name="download" /> Salvar arquivo</button>
+            <button className="btn btn-outline" onClick={copiar}><Icon name="content_copy" /> Copiar backup</button>
+          </div>
+          <details ref={copiaManual}>
+            <summary>Ver texto do backup</summary>
+            <textarea readOnly value={json} aria-label="Backup para copiar" className="backup-text" onFocus={(e) => e.target.select()} />
+          </details>
+        </section>
+        <section className="backup-panel">
+          <h3>Restaurar backup</h3>
+          <p>A restauração substitui os jogos, desejos, favoritos e partidas atuais.</p>
+          <button className="btn btn-outline" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Escolher arquivo</button>
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={aoEscolherArquivo} />
+          <details>
+            <summary>Colar texto do backup</summary>
+            <textarea value={texto} aria-label="Conteúdo do backup para restaurar"
+              onChange={(e) => setTexto(e.target.value)} placeholder="Cole aqui o conteúdo do backup" className="backup-text" />
+            <button className="btn btn-primary btn-sm" disabled={!texto.trim()} onClick={() => restaurar(texto)}>
+              Restaurar do texto colado
+            </button>
+          </details>
+        </section>
         {status && (
-          <p role="status" className={status.ok ? 'busca-ok' : 'busca-erro'} style={{ marginTop: 12 }}>
+          <p role="status" className={status.ok ? 'busca-ok' : 'busca-erro'}>
             {status.msg}
           </p>
         )}

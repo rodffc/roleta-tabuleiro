@@ -6,6 +6,7 @@
 // - No Node (scripts/testes) usa a URL completa.
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { normalizarBusca } from './helpers.js'
 
 const SITE = 'https://ludopedia.com.br'
 const HTTP_TIMEOUT = 10000
@@ -65,21 +66,35 @@ function numAposRotulo(h, rotulo) {
   return m ? parseFloat(m[2].replace(',', '.')) : null
 }
 
+function textoHtml(html) {
+  return decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+function valoresDaFicha(h) {
+  const re = /<div[^>]+class=["'][^"']*\bludo-fh-(?:dado__val|nota__n)\b[^"']*["'][^>]*>(.*?)<\/div>\s*<div[^>]+class=["'][^"']*\bludo-fh-(?:dado__rot|nota__d)\b[^"']*["'][^>]*>(.*?)<\/div>/gi
+  return Object.fromEntries([...h.matchAll(re)].map(([, valor, rotulo]) => [
+    normalizarBusca(textoHtml(rotulo).split('·')[0].trim()), textoHtml(valor),
+  ]))
+}
+
 // Extrai os campos da ficha técnica da página do jogo.
 function parse(raw, slug) {
   const h = raw.replace(/\s+/g, ' ')
+  const valores = valoresDaFicha(h)
 
   const ogImg = meta(raw, 'og:image')
   const imageUrl = ogImg ? ogImg.replace(/_t(\.[a-z]+)(\?|$)/i, '$1$2') : null
 
-  // Bloco compacto da ficha: ">Idade | 8 + | |45 min| |2 a 5 jogadores |"
-  const i = h.indexOf('>Idade')
+  // Formato anterior da ficha.
+  const i = h.search(/>Idade\b/i)
   const ficha = i >= 0 ? h.slice(i, i + 240).replace(/<[^>]+>/g, ' ') : ''
 
-  const idadeM = ficha.match(/(\d+)\s*\+/)
-  const tempoM = ficha.match(/(\d+)\s*(?:a|–|-)\s*(\d+)\s*min/) || ficha.match(/(\d+)\s*min/)
-  const jogM =
-    ficha.match(/(\d+)\s*(?:a|–|-)\s*(\d+)\s*jogador/) || ficha.match(/(\d+)\s*jogador/)
+  const idadeM = (valores.idade || ficha).match(/(\d+)\s*\+/)
+  const tempoM = (valores.duracao || ficha).match(/(\d+)(?:\s*(?:a|–|—|-)\s*(\d+))?\s*min/i)
+  const textoJogadores = valores.jogadores ? `${valores.jogadores} jogadores` : ficha
+  const jogM = textoJogadores.match(/(\d+)(?:\s*(?:a|–|—|-)\s*(\d+))?\s*jogador/i)
+  const nota = valores['nota media']?.match(/\d+(?:[.,]\d+)?/)?.[0]
+  const rank = valores['rank bg']?.match(/\d[\d.]*/)?.[0]
 
   const tempo_min = tempoM ? Number(tempoM[1]) : null
   const tempo_max = tempoM ? Number(tempoM[2] ?? tempoM[1]) : null
@@ -90,7 +105,7 @@ function parse(raw, slug) {
   const descM = raw.match(/id="jogo_desc"[^>]*>([\s\S]*?)<\/textarea>/i)
   let descricao = ''
   if (descM) {
-    descricao = decode(descM[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+    descricao = textoHtml(descM[1])
     if (descricao.length > 800) descricao = descricao.slice(0, 797).trimEnd() + '…'
   }
 
@@ -98,8 +113,8 @@ function parse(raw, slug) {
     slug,
     nome: meta(raw, 'og:title'),
     imageUrl,
-    nota_ludopedia: numAposRotulo(h, 'Nota M[eé]dia'),
-    rank_ludopedia: numAposRotulo(h, 'Rank BG'),
+    nota_ludopedia: nota ? Number(nota.replace(',', '.')) : numAposRotulo(h, 'Nota M[eé]dia'),
+    rank_ludopedia: rank ? Number(rank.replace(/\./g, '')) : numAposRotulo(h, 'Rank BG'),
     idade: idadeM ? `${idadeM[1]}+` : null,
     tempo_min,
     tempo_max,
@@ -273,24 +288,41 @@ function mediana(arr) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
+function anunciosDoJogo(html) {
+  const secoes = [...html.matchAll(/<div\b[^>]*\sdata-jm-secao(?=[\s=>])[^>]*>/gi)]
+  if (!secoes.length) return null
+  const indice = secoes.findIndex(([tag]) => /\bid=["']ludo-jm-jogo["']/i.test(tag))
+  if (indice < 0) return []
+  const secao = html.slice(secoes[indice].index, secoes[indice + 1]?.index)
+  return [...secao.matchAll(/<a\b[^>]*\sdata-jm-item(?=[\s=>])[^>]*>/gi)].flatMap(([tag]) => {
+    if (/\bdata-leilao=["']1["']/i.test(tag)) return []
+    return [{
+      preco: Number(tag.match(/\bdata-preco=["']([\d.]+)["']/i)?.[1]),
+      novo: /\bdata-cond=["']N["']/i.test(tag),
+    }]
+  })
+}
+
+function anunciosDaTabela(html) {
+  return [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].flatMap(([, row]) => {
+    const valor = row.match(/R\$\s*([\d.]+,\d{2})/)
+    if (!valor) return []
+    return [{
+      preco: Number(valor[1].replace(/\./g, '').replace(',', '.')),
+      novo: /<td[^>]*>\s*Novo\s*<\/td>/i.test(row),
+    }]
+  })
+}
+
 // Estima o preço do JOGO a partir dos anúncios da loja.
 // Prioriza condição "Novo" e descarta acessórios/itens baratos (outliers baixos),
 // que costumam puxar a média para baixo. null se houver poucos anúncios.
 export async function precoPorSlug(slug) {
   const html = await getText(`/jogo/${validarSlug(slug)}?v=anuncios`)
-  const novos = []
-  const todos = []
-  for (const tr of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const row = tr[1]
-    const val = row.match(/R\$\s*([\d.]+,\d{2})/)
-    if (!val) continue
-    const preco = Number(val[1].replace(/\./g, '').replace(',', '.'))
-    if (!(preco >= 10 && preco <= 10000)) continue
-    todos.push(preco)
-    if (/<td[^>]*>\s*Novo\s*<\/td>/i.test(row)) novos.push(preco)
-  }
+  const anuncios = (anunciosDoJogo(html) ?? anunciosDaTabela(html)).filter(({ preco }) => preco >= 10 && preco <= 10000)
+  const novos = anuncios.filter(({ novo }) => novo).map(({ preco }) => preco)
   // usa os "Novo" se houver o suficiente; senão cai para todos os anúncios
-  const base = novos.length >= 3 ? novos : todos
+  const base = novos.length >= 3 ? novos : anuncios.map(({ preco }) => preco)
   if (base.length < 3) return null
   const m0 = mediana(base)
   // remove itens muito abaixo da mediana (acessórios, peças avulsas)

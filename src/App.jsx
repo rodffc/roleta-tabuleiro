@@ -8,7 +8,8 @@ import GameDetailModal from './components/GameDetailModal.jsx'
 import PlayLogModal from './components/PlayLogModal.jsx'
 import BackupModal from './components/BackupModal.jsx'
 import DiscoverModal from './components/DiscoverModal.jsx'
-import { imgSrc, todasCategorias, normalizarBusca, ludopediaSlug, slug } from './lib/helpers.js'
+import Icon, { AppMark } from './components/Icon.jsx'
+import { todasCategorias, normalizarBusca, ludopediaSlug, slug } from './lib/helpers.js'
 import { filtrosIniciais, filtrarJogos, temFiltros } from './lib/filters.js'
 import { precoPorSlug, ludopediaDisponivel } from './lib/ludopedia.js'
 import { loadData, saveData, syncFromSeed, idsDoArquivo } from './lib/storage.js'
@@ -247,66 +248,87 @@ export default function App() {
       <header className="header">
         <div className="header-inner">
           <div className="brand">
-            <img src={imgSrc('roleta.png')} alt="" className="brand-logo" />
+            <div className="brand-mark"><AppMark /></div>
             <h1 className="brand-name">Roleta dos Jogos</h1>
           </div>
           <div className="search-box" role="search">
-            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
+            <Icon name="search" />
             <input
               type="search"
               aria-label="Buscar na lista atual"
-              placeholder="Buscar por nome, estilo, editora…"
+              placeholder={ehDesejo ? 'Buscar nos desejos…' : 'Buscar na coleção…'}
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
           </div>
+          <nav className="action-nav" aria-label="Ações de jogos">
+            <button onClick={() => setFormGame(null)}>
+              <Icon name="add" /> <span>Adicionar</span>
+            </button>
+            <button onClick={() => setMostraDescobrir(true)}>
+              <Icon name="explore" /> <span>Descobrir</span>
+            </button>
+            <button className="nav-spin" onClick={abrirRoleta} disabled={!filtrados.length}>
+              <AppMark className="nav-mark" /> <span>Roleta</span>
+            </button>
+            <button onClick={() => setMostraHist(true)}>
+              <Icon name="history" /> <span>Histórico</span>
+            </button>
+            <button onClick={atualizarDados} disabled={atualizando} title="Atualizar dados e preços dos desejos">
+              <Icon name="refresh" className={atualizando ? 'spinning' : ''} /> <span>Atualizar</span>
+            </button>
+          </nav>
+          <button className="btn btn-sm btn-outline backup-button" onClick={() => setMostraBackup(true)}>
+            <Icon name="archive" /> Backup
+          </button>
         </div>
       </header>
 
       <main className="container has-bottom-nav">
-        <div className="collection-controls">
-          <div className="tabs" aria-label="Listas de jogos">
-          <button
-            className={'tab' + (aba === 'colecao' ? ' active' : '')}
-            aria-pressed={aba === 'colecao'}
-            onClick={() => trocarAba('colecao')}
-          >
-            Minha coleção <span className="tab-count">{games.length}</span>
-          </button>
-          <button
-            className={'tab' + (aba === 'desejos' ? ' active' : '')}
-            aria-pressed={aba === 'desejos'}
-            onClick={() => trocarAba('desejos')}
-          >
-            Lista de desejos <span className="tab-count">{wishlist.length}</span>
-          </button>
+        <section className="roulette-banner" aria-labelledby="roulette-heading">
+          <div className="roulette-banner-body">
+            <h2 id="roulette-heading">O que vai pra mesa?</h2>
+            <button className="btn btn-primary" onClick={abrirRoleta} disabled={!filtrados.length}>
+              <Icon name="shuffle" /> Girar a roleta
+            </button>
           </div>
-          <button className="btn btn-sm btn-outline backup-button" onClick={() => setMostraBackup(true)}>Backup</button>
-        </div>
+          <div className="roulette-banner-art" aria-hidden="true"><AppMark /></div>
+        </section>
 
-        <div className="toolbar">
-          <button
-            className={'btn btn-sm ' + (mostraFiltros || filtrosAtivos ? 'btn-green' : 'btn-outline')}
-            aria-expanded={mostraFiltros}
-            onClick={() => setMostraFiltros((v) => !v)}
-          >
-            <span aria-hidden="true">⚙</span> Filtros{filtrosAtivos ? ' •' : ''}
-          </button>
-          <label className="sort-control">
-            <span>Ordenar por</span>
-            <select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
-              <option value="nota">Nota (maior)</option>
-              <option value="rank">Ranking Ludopedia</option>
-              <option value="nome">Nome (A–Z)</option>
-              <option value="tempo">Duração (menor)</option>
-              <option value="preco">Preço (menor)</option>
-              <option value="ano">Ano (mais recente)</option>
-            </select>
-          </label>
-          <span className="count" role="status">{filtrados.length} de {listaBase.length} jogos</span>
+        <div className="list-controls">
+          <div className="tabs" aria-label="Listas de jogos">
+            <button className="tab" aria-pressed={!ehDesejo} onClick={() => trocarAba('colecao')}>
+              <Icon name="inventory_2" /> Minha coleção <span className="tab-count">{games.length}</span>
+            </button>
+            <button className="tab" aria-pressed={ehDesejo} onClick={() => trocarAba('desejos')}>
+              <Icon name="favorite" /> Lista de desejos <span className="tab-count">{wishlist.length}</span>
+            </button>
+          </div>
+          <div className="toolbar">
+            <span className="count" role="status">
+              {filtrados.length === listaBase.length
+                ? `${listaBase.length} ${listaBase.length === 1 ? 'jogo' : 'jogos'}`
+                : `${filtrados.length} de ${listaBase.length} jogos`}
+            </span>
+            <button
+              className={'btn btn-sm ' + (mostraFiltros || filtrosAtivos ? 'btn-soft' : 'btn-outline')}
+              aria-expanded={mostraFiltros}
+              onClick={() => setMostraFiltros((v) => !v)}
+            >
+              <Icon name="tune" /> Filtros{filtrosAtivos && <span className="active-dot" aria-label="Filtros ativos" />}
+            </button>
+            <label className="sort-control">
+              <span className="sr-only">Ordenar por</span>
+              <select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
+                <option value="nota">Maior nota</option>
+                <option value="rank">Ranking Ludopedia</option>
+                <option value="nome">Nome (A–Z)</option>
+                <option value="tempo">Menor duração</option>
+                <option value="preco">Menor preço</option>
+                <option value="ano">Mais recentes</option>
+              </select>
+            </label>
+          </div>
         </div>
         {erroAoSalvar && (
           <p className="persistence-error" role="alert">
@@ -325,14 +347,15 @@ export default function App() {
 
         {filtrados.length === 0 ? (
           <section className="empty">
-            <span className="empty-icon" aria-hidden="true">{ehDesejo ? '♡' : '⚄'}</span>
+            <div className="empty-icon"><Icon name={listaBase.length ? 'search' : ehDesejo ? 'favorite' : 'casino'} /></div>
             <h2>{listaBase.length ? 'Nenhum jogo encontrado' : ehDesejo ? 'Sua lista de desejos está vazia' : 'Sua coleção está vazia'}</h2>
             {listaBase.length ? (
               <button className="btn btn-outline" onClick={limparBusca}>Limpar busca e filtros</button>
             ) : (
-              <button className="btn btn-green" onClick={() => setFormGame(null)}>
-                Adicionar jogo
-              </button>
+              <div className="empty-actions">
+                <button className="btn btn-primary" onClick={() => setFormGame(null)}><Icon name="add" /> Adicionar jogo</button>
+                <button className="btn btn-outline" onClick={() => setMostraDescobrir(true)}><Icon name="explore" /> Descobrir</button>
+              </div>
             )}
           </section>
         ) : (
@@ -365,32 +388,9 @@ export default function App() {
       <div className="status-banner" role="status">
         {status && <div className="status-message">
           <span>{status}</span>
-          <button className="icon-btn" aria-label="Fechar mensagem" onClick={() => setStatus('')}>×</button>
+          <button className="icon-btn" aria-label="Fechar mensagem" onClick={() => setStatus('')}><Icon name="close" /></button>
         </div>}
       </div>
-      <nav className="bottom-nav" aria-label="Ações de jogos">
-        <button onClick={() => setFormGame(null)}>
-          <img src={imgSrc('adicionar.png')} alt="" className="ico ico-img" />
-          Adicionar
-        </button>
-        <button onClick={() => setMostraDescobrir(true)}>
-          <img src={imgSrc('buscar.png')} alt="" className="ico ico-img" />
-          Buscar
-        </button>
-        <button className="destaque" onClick={abrirRoleta} disabled={!filtrados.length}>
-          <img src={imgSrc('roleta.png')} alt="" className="ico ico-roleta" />
-          Roleta
-        </button>
-        <button onClick={() => setMostraHist(true)}>
-          <img src={imgSrc('historico.png')} alt="" className="ico ico-img" />
-          Histórico
-        </button>
-        <button onClick={atualizarDados} disabled={atualizando} title="Atualizar dados e preços dos desejos">
-          {atualizando ? <span className="ico ico-img">⏳</span> : <img src={imgSrc('atualizar.png')} alt="" className="ico ico-img" />}
-          Atualizar
-        </button>
-      </nav>
-
       {roleta && (
         <RouletteModal
           pool={roleta.pool}

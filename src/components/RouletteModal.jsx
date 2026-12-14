@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { corPlaceholder, formatJogadores, formatTempo } from '../lib/helpers.js'
 import Modal from './Modal.jsx'
 import Cover from './Cover.jsx'
+import Icon, { AppMark } from './Icon.jsx'
 
 export default function RouletteModal({ pool, onClose, onSelect, ehDesejo }) {
   const [rodada, setRodada] = useState(0)
 
   return (
-    <Modal title="Roleta de jogos" onClose={onClose}>
+    <Modal title="Roleta de jogos" icon="shuffle" onClose={onClose}>
       <Sorteio
         key={rodada}
         pool={pool}
@@ -58,21 +59,24 @@ function Sorteio({ pool, onSelect, ehDesejo, onRepetir }) {
             <div>
               <h3>{vencedor.nome}</h3>
               {vencedor.estilo && <p>{vencedor.estilo}</p>}
-              <p>👥 {formatJogadores(vencedor)} · ⏱ {formatTempo(vencedor)}
-                {vencedor.nota_ludopedia != null && (' · ★ ' + vencedor.nota_ludopedia.toFixed(1))}
-              </p>
+              <div className="meta winner-meta">
+                <span title="Jogadores"><Icon name="group" /> {formatJogadores(vencedor)}</span>
+                <span title="Duração"><Icon name="schedule" /> {formatTempo(vencedor)}</span>
+                {vencedor.nota_ludopedia != null && <span title="Nota Ludopedia"><Icon name="star" filled /> {vencedor.nota_ludopedia.toFixed(1)}</span>}
+              </div>
             </div>
           </div>
           <div className="roulette-actions">
-            <button className="btn btn-green" onClick={() => onSelect(vencedor)}>
+            <button className="btn btn-primary" onClick={() => onSelect(vencedor)}>
+              <Icon name={ehDesejo ? 'favorite' : 'casino'} />
               {ehDesejo ? 'Ver jogo sorteado' : 'Registrar partida'}
             </button>
-            {pool.length > 1 && <button className="btn btn-outline" onClick={onRepetir}>Girar de novo</button>}
+            {pool.length > 1 && <button className="btn btn-outline" onClick={onRepetir}><Icon name="shuffle" /> Girar de novo</button>}
           </div>
         </>
       ) : (
         <>
-          <div className="pointer" aria-hidden="true">▼</div>
+          <AppMark className="rolling-mark" />
           <div className="reel" aria-hidden="true"><div className="reel-name">{atual.nome}</div></div>
           <p className="roulette-status" role="status">Sorteando entre {pool.length} jogos…</p>
         </>

@@ -9,6 +9,7 @@
     "build": "vite build",
     "test": "node --test",
     "preview": "vite preview",
+    "icons": "node scripts/make-icons.mjs && capacitor-assets generate --android",
     "enrich": "node scripts/enrich-images.mjs",
     "sync": "vite build && cap sync android",
     "android": "npm run sync && cap open android",

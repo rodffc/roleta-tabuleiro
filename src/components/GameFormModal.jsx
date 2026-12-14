@@ -3,6 +3,7 @@ import { imgSrc } from '../lib/helpers.js'
 import { buscarPorNome, dadosPorSlug, precoPorSlug, ludopediaDisponivel } from '../lib/ludopedia.js'
 import Modal from './Modal.jsx'
 import Cover from './Cover.jsx'
+import Icon from './Icon.jsx'
 
 const vazio = {
   nome: '',
@@ -136,11 +137,11 @@ export default function GameFormModal({ game, onClose, onSave }) {
   }
 
   return (
-    <Modal wide title={editando ? 'Editar jogo' : 'Adicionar jogo'} onClose={onClose}>
+    <Modal wide title={editando ? 'Editar jogo' : 'Adicionar jogo'} icon={editando ? 'edit' : 'add'} onClose={onClose}>
       <form className="modal-form" onSubmit={submit}>
         <div className="modal-body">
           <fieldset disabled={buscando} className="game-fields">
-            <div className="form-row">
+            <div className="form-row game-name-field">
               <label htmlFor="jogo-nome">Nome *</label>
               <div className="busca-row">
                 <input
@@ -157,7 +158,8 @@ export default function GameFormModal({ game, onClose, onSave }) {
                   placeholder="Ex: Wingspan"
                   enterKeyHint={ludopediaDisponivel ? 'search' : 'next'}
                 />
-                {ludopediaDisponivel && <button className="btn btn-green btn-sm" type="button" onClick={buscarLudopedia}>
+                {ludopediaDisponivel && <button className="btn btn-soft" type="button" onClick={buscarLudopedia}>
+                  <Icon name="search" />
                   {buscando ? 'Consultando…' : 'Buscar na Ludopedia'}
                 </button>}
               </div>
@@ -170,7 +172,7 @@ export default function GameFormModal({ game, onClose, onSave }) {
                 <div className="cand-box">
                   <div className="cand-head">
                     Selecione o jogo:
-                    <button type="button" className="icon-btn" aria-label="Fechar resultados" onClick={() => setCandidatos(null)}>✕</button>
+                    <button type="button" className="icon-btn" aria-label="Fechar resultados" onClick={() => setCandidatos(null)}><Icon name="close" /></button>
                   </div>
                   {candidatos.map((c) => (
                     <button type="button" className="cand-item" key={c.slug} onClick={() => escolher(c)}>
@@ -264,7 +266,8 @@ export default function GameFormModal({ game, onClose, onSave }) {
           <button type="button" className="btn btn-outline" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" className="btn btn-green" disabled={buscando}>
+          <button type="submit" className="btn btn-primary" disabled={buscando}>
+            <Icon name={editando ? 'check' : 'add'} />
             {editando ? 'Salvar' : 'Adicionar'}
           </button>
         </div>

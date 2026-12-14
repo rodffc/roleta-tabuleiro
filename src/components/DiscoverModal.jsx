@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { listarFiltro, descobrirJogos, buscarPorNome, dadosPorSlug, precoPorSlug, ludopediaDisponivel } from '../lib/ludopedia.js'
 import Modal from './Modal.jsx'
 import Cover from './Cover.jsx'
+import Icon from './Icon.jsx'
 
 const DIMS = [
   { tipo: 'categorias', label: 'Categoria / estilo' },
@@ -117,7 +118,7 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
   const itens = pool ? pool.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : []
 
   if (!ludopediaDisponivel) return (
-    <Modal title="Descobrir jogos" onClose={onClose}>
+    <Modal title="Descobrir jogos" icon="explore" onClose={onClose}>
       <div className="modal-body">
         <p>A busca integrada está disponível no Android e no servidor local.</p>
         <a className="lp-link" href="https://ludopedia.com.br" target="_blank" rel="noreferrer">Abrir a Ludopedia</a>
@@ -126,55 +127,52 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
   )
 
   return (
-    <Modal wide title="Descobrir jogos" onClose={onClose}>
+    <Modal wide title="Descobrir jogos" icon="explore" onClose={onClose}>
       <div className="modal-body">
-        <p style={{ marginTop: 0, color: 'var(--text-soft)', fontSize: '0.85rem' }}>
-          Busque pelo <b>nome</b> do jogo, ou combine filtros (categoria, tema, mecânica).
-        </p>
-
-        <div className="form-row">
-          <label htmlFor="descobrir-nome">Nome do jogo</label>
-          <form
-            className="busca-row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              buscar()
-            }}
-          >
-            <input
-              id="descobrir-nome"
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              placeholder="ex: Wingspan, Catan…"
-              enterKeyHint="search"
-            />
-            {nome && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setNome('')} title="Limpar nome">
-                ✕
+        <div className="discover-search">
+          <div className="form-row">
+            <label htmlFor="descobrir-nome">Nome do jogo</label>
+            <form
+              className="busca-row"
+              onSubmit={(e) => {
+                e.preventDefault()
+                buscar()
+              }}
+            >
+              <input
+                id="descobrir-nome"
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="ex: Wingspan, Catan…"
+                enterKeyHint="search"
+              />
+              {nome && (
+                <button type="button" className="icon-btn" onClick={() => setNome('')} aria-label="Limpar nome">
+                  <Icon name="close" />
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary" disabled={carregando || Boolean(addingKey)}>
+                <Icon name={carregando ? 'refresh' : 'search'} className={carregando ? 'spinning' : ''} />
+                {carregando ? 'Buscando…' : 'Buscar'}
               </button>
-            )}
-            <button type="submit" className="btn btn-green btn-sm" disabled={carregando || Boolean(addingKey)}>
-              {carregando ? 'Buscando…' : 'Buscar'}
-            </button>
-          </form>
-          <small style={{ color: 'var(--text-soft)' }}>
-            Se preencher o nome, a busca usa o nome (ignora os filtros abaixo).
-          </small>
-        </div>
+            </form>
+            {nome && Object.values(sel).some(Boolean) && <small>A busca pelo nome tem prioridade sobre os filtros.</small>}
+          </div>
 
-        <div className="discover-filtros">
-          {DIMS.map((d) => (
-            <label key={d.tipo}>
-              {d.label}
-              <select
-                value={sel[d.tipo]}
-                onChange={(e) => setSel((s) => ({ ...s, [d.tipo]: e.target.value }))}
-              >
-                <option value="">Qualquer</option>
-                {opcoes[d.tipo].map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
-              </select>
-            </label>
-          ))}
+          <div className="discover-filtros">
+            {DIMS.map((d) => (
+              <label key={d.tipo}>
+                {d.label}
+                <select
+                  value={sel[d.tipo]}
+                  onChange={(e) => setSel((s) => ({ ...s, [d.tipo]: e.target.value }))}
+                >
+                  <option value="">Qualquer</option>
+                  {opcoes[d.tipo].map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
         </div>
 
         {falhaFiltros && !erro && <p role="status" className="busca-erro">Alguns filtros estão indisponíveis. Você pode buscar pelo nome.</p>}
@@ -183,12 +181,12 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
         {pool && (
           <>
             <div className="discover-head">
-              <h4 className="detail-section" style={{ margin: 0 }}>{pool.length} jogo(s)</h4>
+              <h3 className="detail-section">{pool.length} {pool.length === 1 ? 'jogo encontrado' : 'jogos encontrados'}</h3>
               {totalPaginas > 1 && (
                 <div className="pager">
-                  <button className="btn btn-sm btn-outline" aria-label="Página anterior" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹</button>
+                  <button className="icon-btn" aria-label="Página anterior" disabled={page === 0} onClick={() => setPage((p) => p - 1)}><Icon name="chevron_left" /></button>
                   <span>Pág. {page + 1}/{totalPaginas}</span>
-                  <button className="btn btn-sm btn-outline" aria-label="Próxima página" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>›</button>
+                  <button className="icon-btn" aria-label="Próxima página" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}><Icon name="chevron_right" /></button>
                 </div>
               )}
             </div>
@@ -207,15 +205,15 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
                     </div>
                     {onde ? (
                       <span className="discover-status">
-                        {onde === 'desejos' ? '💖 Nos desejos' : '✓ Na coleção'}
+                        <Icon name={onde === 'desejos' ? 'favorite' : 'check'} /> {onde === 'desejos' ? 'Nos desejos' : 'Na coleção'}
                       </span>
                     ) : (
                       <div className="discover-acoes">
-                        <button className="btn btn-sm btn-green" disabled={Boolean(addingKey)} onClick={() => adicionar(g, 'colecao')} title="Adicionar à coleção">
-                          {addingKey === g.slug + 'colecao' ? '⏳' : '➕ Coleção'}
+                        <button className="btn btn-sm btn-soft" disabled={Boolean(addingKey)} onClick={() => adicionar(g, 'colecao')} title="Adicionar à coleção">
+                          <Icon name={addingKey === g.slug + 'colecao' ? 'refresh' : 'add'} /> Coleção
                         </button>
                         <button className="btn btn-sm btn-outline" disabled={Boolean(addingKey)} onClick={() => adicionar(g, 'desejos')} title="Adicionar à lista de desejos">
-                          {addingKey === g.slug + 'desejos' ? '⏳' : '💖 Desejo'}
+                          <Icon name={addingKey === g.slug + 'desejos' ? 'refresh' : 'favorite'} /> Desejo
                         </button>
                       </div>
                     )}
@@ -230,10 +228,10 @@ export default function DiscoverModal({ ondeEsta, onAddColecao, onAddDesejo, onC
             </div>
 
             {totalPaginas > 1 && (
-              <div className="pager" style={{ justifyContent: 'center', marginTop: 12 }}>
-                <button className="btn btn-sm btn-outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹ Anterior</button>
+            <div className="pager pager-bottom">
+              <button className="btn btn-sm btn-outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}><Icon name="chevron_left" /> Anterior</button>
                 <span>Pág. {page + 1}/{totalPaginas}</span>
-                <button className="btn btn-sm btn-outline" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>Próxima ›</button>
+              <button className="btn btn-sm btn-outline" disabled={page >= totalPaginas - 1} onClick={() => setPage((p) => p + 1)}>Próxima <Icon name="chevron_right" /></button>
               </div>
             )}
           </>

@@ -1,4 +1,5 @@
 import Cover from './Cover.jsx'
+import Icon from './Icon.jsx'
 import {
   corPlaceholder,
   formatJogadores,
@@ -15,13 +16,18 @@ export default function GameCard({ game, modo = 'colecao', fav, onToggleFav, onP
   return (
     <article className="card">
       <div className="thumb" style={{ '--cover-color': corPlaceholder(game.nome) }}>
+        {game.nota_ludopedia != null && (
+          <span className="nota" title="Nota Ludopedia">
+            <Icon name="star" filled /> {Number(game.nota_ludopedia).toFixed(1)}
+          </span>
+        )}
         <button
           className="fav-star"
           aria-label={'Favoritar ' + game.nome}
           aria-pressed={fav}
           onClick={() => onToggleFav(game.id)}
         >
-          {fav ? '★' : '☆'}
+          <Icon name="star" filled={fav} />
         </button>
         <Cover game={game} />
       </div>
@@ -34,42 +40,36 @@ export default function GameCard({ game, modo = 'colecao', fav, onToggleFav, onP
         {game.estilo && <div className="estilo">{game.estilo}</div>}
 
         <div className="meta">
-          <span title="Jogadores">👥 {formatJogadores(game)}</span>
-          <span title="Duração">⏱ {formatTempo(game)}</span>
+          <span title="Jogadores"><Icon name="group" /> {formatJogadores(game)}</span>
+          <span title="Duração"><Icon name="schedule" /> {formatTempo(game)}</span>
           {game.idade && <span title="Idade recomendada">{game.idade}</span>}
-          {game.ano && <span title="Ano">📅 {game.ano}</span>}
+          {game.ano && <span title="Ano"><Icon name="calendar_today" /> {game.ano}</span>}
           {preco && (
             <span title="Preço médio" className="preco">{preco}</span>
           )}
           {ehDesejo && game.dataInclusao && (
-            <span title="Adicionado à lista de desejos">📌 {formatData(game.dataInclusao)}</span>
+            <span title="Adicionado à lista de desejos">{formatData(game.dataInclusao)}</span>
           )}
         </div>
 
         {game.descricao && <p className="desc">{game.descricao}</p>}
 
         <div className="card-foot">
-          {game.nota_ludopedia != null && (
-            <span className="nota" title="Nota Ludopedia">
-              ★ {Number(game.nota_ludopedia).toFixed(1)}
-            </span>
-          )}
-          {game.rank_ludopedia != null && <span className="rank">#{game.rank_ludopedia}</span>}
-          <span className="spacer" />
+          {game.rank_ludopedia != null && <span className="rank" title="Ranking Ludopedia">#{game.rank_ludopedia}</span>}
           {ehDesejo ? (
-            <button className="icon-btn comprar" onClick={() => onComprar(game)} title="Marcar como comprado">
-              ✓ Comprei
+            <button className="btn btn-sm btn-soft card-main-action" onClick={() => onComprar(game)} title="Marcar como comprado">
+              <Icon name="check" /> Comprei
             </button>
           ) : (
-            <button className="icon-btn play-action" onClick={() => onPlay(game)} title="Registrar partida">
-              Joguei
+            <button className="btn btn-sm btn-soft card-main-action" onClick={() => onPlay(game)} title="Registrar partida">
+              <Icon name="casino" /> Joguei
             </button>
           )}
           <button className="icon-btn" onClick={() => onEdit(game)} title="Editar jogo" aria-label={'Editar ' + game.nome}>
-            ✎
+            <Icon name="edit" />
           </button>
           <button className="icon-btn del" onClick={() => onDelete(game)} title={ehDesejo ? 'Remover dos desejos' : 'Excluir'} aria-label={(ehDesejo ? 'Remover ' : 'Excluir ') + game.nome}>
-            🗑
+            <Icon name="delete" />
           </button>
         </div>
       </div>
