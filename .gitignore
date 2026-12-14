@@ -8,6 +8,9 @@ android/.gradle/
 android/capacitor-cordova-android-plugins/
 android/local.properties
 *.keystore
+*.jks
+*.p12
+*.dpapi
 
 .DS_Store
 *.log

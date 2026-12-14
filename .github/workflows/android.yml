@@ -4,7 +4,7 @@ name: Build Android APK
 # Dispara em cada push na main e também manualmente (Actions > Run workflow).
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,19 +47,53 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
 
-      - name: Verificar assinatura do APK existente
+      - name: Gerar APK sem assinatura
+        working-directory: android
         run: |
-          if [ ! -f android/roleta.keystore ]; then
-            echo 'Chave de assinatura ausente. Uma nova chave requer migração dos APKs instalados.' >&2
-            exit 1
-          fi
-
-      - name: Gerar APK (release assinado)
-        run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon -Pvc=${{ github.run_number }} -Pvn=1.0.${{ github.run_number }}
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/roleta-tabuleiro.apk"
+
+      - name: Assinar e verificar APK com a linhagem Android v3
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.ROLETA_ANDROID_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.ROLETA_ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${SIGNING_KEYSTORE:?Segredo ROLETA_ANDROID_KEYSTORE ausente}"
+          : "${SIGNING_PASSWORD:?Segredo ROLETA_ANDROID_KEY_PASSWORD ausente}"
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/roleta-key.XXXXXXXX")
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$keystore"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/roleta-aligned.apk"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias roleta --ks-pass env:SIGNING_PASSWORD \
+            --lineage android/roleta.lineage --rotation-min-sdk-version 28 \
+            --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false \
+            --out roleta-tabuleiro.apk "$RUNNER_TEMP/roleta-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs roleta-tabuleiro.apk
+
+      - name: Obter APK publicado para verificar a atualização
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous_release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == "app") | .id')
+          if [ -n "$previous_release" ]; then
+            gh release download app --repo "$GITHUB_REPOSITORY" --pattern roleta-tabuleiro.apk --output "$RUNNER_TEMP/roleta-anterior.apk"
+          fi
+
+      - name: Habilitar aceleração do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Verificar instalação e atualização no Android 9
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 28
+          target: google_apis
+          arch: x86_64
+          script: bash scripts/verify-android-update.sh
 
       - name: Publicar APK como artefato
         uses: actions/upload-artifact@v4
@@ -72,6 +107,6 @@ jobs:
           tag_name: app
           name: Roleta dos jogos — APK mais recente
           body: |
-            APK gerado automaticamente. Baixe o arquivo **roleta-tabuleiro.apk** abaixo
-            e instale no celular (permita "fontes desconhecidas").
+            Para **Android 9 ou superior**. Se você já tem o APK oficial da Roleta dos Jogos,
+            exporte um backup no app e instale este APK por cima da versão atual.
           files: roleta-tabuleiro.apk

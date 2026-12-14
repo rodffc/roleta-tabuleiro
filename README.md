@@ -27,6 +27,12 @@ Com `npm run dev` rodando, abra no celular (mesmo Wi-Fi): `http://SEU_IP:5173`
 
 O projeto já está configurado com **Capacitor** (pasta `android/`). As capas ficam
 embarcadas no APK (funcionam offline) e a busca na Ludopedia usa requisição nativa.
+O APK atual requer **Android 9 ou superior**.
+
+Para atualizar uma instalação feita com o APK oficial anterior, exporte um **Backup**
+no app e instale o APK da release `app` por cima da versão atual. A linhagem de
+certificados Android v3 permite trocar a chave de assinatura preservando os dados.
+O GitHub Actions verifica a atualização no emulador antes de publicar o APK.
 
 ### Opção A — Build na nuvem (sem instalar nada)
 
@@ -49,6 +55,16 @@ npm run apk
 ```
 
 Sempre que mudar o código web, rode `npm run sync` antes de gerar o APK de novo.
+Para atualizar a instalação oficial, use o APK assinado do GitHub. Os builds locais
+de debug usam a chave de desenvolvimento do Android.
+
+### Assinatura de distribuição
+
+O workflow usa os segredos do GitHub Actions `ROLETA_ANDROID_KEYSTORE` (PKCS#12
+em Base64, alias `roleta`) e `ROLETA_ANDROID_KEY_PASSWORD`. O arquivo público
+`android/roleta.lineage` contém os certificados e a prova de rotação. A chave
+antiga saiu da versão atual do código. A linhagem permite atualizar as instalações
+assinadas com ela e bloqueia a volta a essa assinatura após a migração.
 
 ## Funcionalidades
 
