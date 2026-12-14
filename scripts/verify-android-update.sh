@@ -20,6 +20,8 @@ adb install -r roleta-tabuleiro.apk
 after=$(package_info)
 new_version=$(sed -nE 's/^[[:space:]]*versionCode=([0-9]+).*$/\1/p' <<< "$after")
 [[ "$new_version" == "$GITHUB_RUN_NUMBER" ]]
+adb shell am start -W -n "$package/.MainActivity"
+adb shell pidof "$package"
 
 if [[ -f "$previous" ]]; then
   preserved=$(sed -nE 's/^[[:space:]]*firstInstallTime=(.*)$/\1/p' <<< "$after")
